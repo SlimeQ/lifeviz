@@ -196,6 +196,7 @@ internal static partial class SmokeTestRunner
                 "webm-alpha" => RunWebmAlphaSmokeTest(smokeVideoPath),
                 "offline-video-audio" => RunOfflineVideoAudioSmokeTest(smokeVideoPath),
                 "live-video-audio" => RunLiveVideoAudioSmokeTest(smokeVideoPath),
+                "short-alpha-loop-seek" => RunShortAlphaLoopSeekSmokeTest(),
                 "autoclip" => RunAutoClipSmokeTest(smokeVideoPath),
                 "autoclip-takeover" => RunAutoClipTakeoverSmokeTest(smokeVideoPath),
                 "render-failure-cleanup" => RunRenderFailureCleanupSmokeTest(),

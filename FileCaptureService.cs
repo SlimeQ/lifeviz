@@ -538,6 +538,20 @@ internal sealed partial class FileCaptureService : IDisposable
             : $"{outputFilter},{firstFramePacingFilter}";
     }
 
+    internal static string BuildShortAlphaLoopSeekPrefix(bool eligible, double durationSeconds, double seekSeconds)
+    {
+        // Input -ss rebases the demuxer on repeat when used with -stream_loop.
+        // Trim once on the continuous timeline, then anchor the pacing graph at
+        // the first kept frame. Only short loops can afford decoding the lead-in.
+        if (!eligible || !(durationSeconds > 0 && durationSeconds <= 10) ||
+            !(seekSeconds > 0.05 && seekSeconds < durationSeconds))
+        {
+            return string.Empty;
+        }
+
+        return $"trim=start={seekSeconds.ToString("0.###", CultureInfo.InvariantCulture)},setpts=PTS-STARTPTS,";
+    }
+
     internal static bool IsExpectedRealtimeResetWarning(string? line)
     {
         if (string.IsNullOrWhiteSpace(line) ||
@@ -1926,6 +1940,7 @@ internal sealed partial class FileCaptureService : IDisposable
         private double _sourceFrameRate;
         private string? _preferredVideoDecoder;
         private bool _sourceHasAlpha;
+        private bool _sourceHasAudio;
         private int _processWidth;
         private int _processHeight;
         private bool _processProducesExactTargetFrames;
@@ -2186,6 +2201,7 @@ internal sealed partial class FileCaptureService : IDisposable
             _nativeHeight = probe.Height;
             _sourceFrameRate = probe.FrameRate;
             _sourceHasAlpha = probe.HasAlpha;
+            _sourceHasAudio = probe.AudioTracks.Length > 0;
             _sourceCodecName = probe.CodecName;
             _preferredVideoDecoder = ResolvePreferredVideoDecoder(probe.CodecName, probe.HasAlpha);
 
@@ -3022,7 +3038,14 @@ internal sealed partial class FileCaptureService : IDisposable
                 else if (!_offlineRenderEnabled && !pausedPreview) args += " -stats_period 0.25";
                 if (!_offlineRenderEnabled && !pausedPreview) args += " -progress pipe:2";
                 if (hardwareDecode) args += " -hwaccel d3d11va";
-                if (startOffsetSeconds > 0.05)
+                string shortLoopSeekPrefix = BuildShortAlphaLoopSeekPrefix(
+                    _sourceKind == FileSourceKind.Video && _urlResolver == null &&
+                    _loopPlayback && _sourceHasAlpha && !_sourceHasAudio &&
+                    !_offlineRenderEnabled && !pausedPreview && _subtitlePath == null &&
+                    !_ownerControlsLivePlaybackActivation && !_maxDecodeDurationSeconds.HasValue,
+                    _estimatedDurationSeconds,
+                    startOffsetSeconds);
+                if (startOffsetSeconds > 0.05 && shortLoopSeekPrefix.Length == 0)
                 {
                     args += $" -ss {startOffsetSeconds.ToString("0.###", CultureInfo.InvariantCulture)}";
                 }
@@ -3033,7 +3056,8 @@ internal sealed partial class FileCaptureService : IDisposable
                 }
                 args += BuildPreferredVideoDecoderInputArg(_preferredVideoDecoder);
                 args += $" -i \"{url}\"{BuildDecodeDurationOutputArg()} -map 0:v:0 -an -sn -dn";
-                string videoFilter = BuildVideoOutputFilter(produceExactTargetFrames, processOutputFitMode, processWidth, processHeight);
+                string videoFilter = shortLoopSeekPrefix +
+                    BuildVideoOutputFilter(produceExactTargetFrames, processOutputFitMode, processWidth, processHeight);
                 double subtitleDelayAtStartup = Volatile.Read(ref _subtitleDelaySeconds);
                 double subtitleSeekSeconds = startOffsetSeconds > 0.05 ? startOffsetSeconds : 0;
                 if (_subtitlePath != null)

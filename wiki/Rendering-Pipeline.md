@@ -409,3 +409,8 @@ WPF can report `UCEERR_RENDERTHREADFAILURE` (`0x88980406`) after its render part
 Faultline, Magnet Choir, Stampede and Ink Trap are bounded procedural GPU image effects. Faultline uses a propagating Voronoi fracture with residual black gaps, Magnet Choir uses spatially distinct orbital groups, Stampede uses periodic three-lane geometry, and Ink Trap uses merged lobes with transparent apertures. These paths use the existing shader publication/alpha model without allocating large feedback or history buffers.
 
 The renderer uses presentation seconds and per-layer envelopes instead of the simulation step number. Low-band onsets trigger kicks; mid/high onsets drive distinct effects. Threshold rearming suppresses repeated triggers on sustained input. Live VJ controls are communicated with per-action sequence numbers; offline export does not consume them. Shapes and vents use premultiplied BGRA, so negative space composites correctly on transparent sources.
+
+
+### Short, silent alpha loops in live playback
+
+When an ordinary local alpha video loop of at most ten seconds resumes from a nonzero offset, the decoder trims the initial lead-in once instead of seeking the demuxer while looping. This lets later repeats start at frame zero. The kept frames are rebased before cadence, scaling, and live pacing. This correction leaves beat-synced playback, paused previews, offline renders, AutoClips, captioned movies, and audio-bearing clips on their existing paths.
