@@ -12,9 +12,10 @@ public partial class LayerEditorWindow
 {
     private Point _sceneTreeDragStart;
     private LayerEditorSource? _sceneTreeDragCandidate;
+    private (LayerEditorSource Source, Point Point)? _sceneTreeDragHover;
     private DispatcherTimer? _sceneTreeEdgeScrollTimer;
-    private LayerEditorSource? _sceneTreeEdgeScrollSource;
-    private Point _sceneTreeEdgeScrollPoint;
+    private DispatcherTimer? _sceneTreeHoverExpandTimer;
+    private LayerEditorSource? _sceneTreeHoverGroup;
 
     private enum SceneTreeDropPosition { Before, After, Inside, EndOfScene }
 
@@ -91,15 +92,22 @@ public partial class LayerEditorWindow
 
     private bool UpdateSceneTreeDragHover(LayerEditorSource dragged, Point point)
     {
-        var target = ResolveSceneTreeDrop(dragged, point);
+        _sceneTreeDragHover = (dragged, point);
+        return RefreshSceneTreeDragHover();
+    }
+
+    private bool RefreshSceneTreeDragHover()
+    {
+        if (_sceneTreeDragHover is not { } hover) return false;
+
+        var target = ResolveSceneTreeDrop(hover.Source, hover.Point);
         ShowSceneTreeDropTarget(target);
+        SetSceneTreeHoverGroup(GetSceneTreeHoverGroup(target));
 
         if (FindSceneTreeViewport() is { } viewport &&
             FindAncestor<ScrollViewer>(viewport) is { } scroller &&
-            GetSceneTreeEdgeScrollOffset(scroller, GetSceneTreeBounds(viewport), point) != scroller.VerticalOffset)
+            GetSceneTreeEdgeScrollOffset(scroller, GetSceneTreeBounds(viewport), hover.Point) != scroller.VerticalOffset)
         {
-            _sceneTreeEdgeScrollSource = dragged;
-            _sceneTreeEdgeScrollPoint = point;
             _sceneTreeEdgeScrollTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(25),
                 DispatcherPriority.Input, SceneTreeEdgeScroll_Tick, Dispatcher);
             _sceneTreeEdgeScrollTimer.Start();
@@ -107,15 +115,16 @@ public partial class LayerEditorWindow
             return true;
         }
 
-        StopSceneTreeEdgeScroll();
+        _sceneTreeEdgeScrollTimer?.Stop();
         return target != null;
     }
 
     private void SceneTreeEdgeScroll_Tick(object? sender, EventArgs e)
     {
-        if (FindSceneTreeViewport() is { } viewport && FindAncestor<ScrollViewer>(viewport) is { } scroller)
+        if (_sceneTreeDragHover is { } hover && FindSceneTreeViewport() is { } viewport &&
+            FindAncestor<ScrollViewer>(viewport) is { } scroller)
         {
-            double offset = GetSceneTreeEdgeScrollOffset(scroller, GetSceneTreeBounds(viewport), _sceneTreeEdgeScrollPoint);
+            double offset = GetSceneTreeEdgeScrollOffset(scroller, GetSceneTreeBounds(viewport), hover.Point);
             if (offset != scroller.VerticalOffset)
             {
                 scroller.ScrollToVerticalOffset(offset);
@@ -123,14 +132,44 @@ public partial class LayerEditorWindow
             }
         }
 
-        StopSceneTreeEdgeScroll();
+        _sceneTreeEdgeScrollTimer?.Stop();
     }
 
     private void SceneTree_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        // Scrolling changes the visible rows even when Windows sends no new DragOver event.
-        if (e.VerticalChange != 0 && _sceneTreeEdgeScrollSource is { } dragged)
-            ShowSceneTreeDropTarget(ResolveSceneTreeDrop(dragged, _sceneTreeEdgeScrollPoint));
+        // Scrolling can change the hovered group even when Windows sends no new DragOver event.
+        if (e.VerticalChange != 0) RefreshSceneTreeDragHover();
+    }
+
+    private static LayerEditorSource? GetSceneTreeHoverGroup(SceneTreeDropTarget? target) =>
+        target is { Position: SceneTreeDropPosition.Inside, Parent: { IsExpanded: false, Children.Count: > 0 } group }
+            ? group
+            : null;
+
+    private void SetSceneTreeHoverGroup(LayerEditorSource? group)
+    {
+        if (ReferenceEquals(group, _sceneTreeHoverGroup)) return;
+
+        _sceneTreeHoverExpandTimer?.Stop();
+        _sceneTreeHoverGroup = group;
+        if (group == null) return;
+
+        _sceneTreeHoverExpandTimer ??= new DispatcherTimer(TimeSpan.FromSeconds(1),
+            DispatcherPriority.Input, SceneTreeHoverExpand_Tick, Dispatcher);
+        _sceneTreeHoverExpandTimer.Start();
+    }
+
+    private void SceneTreeHoverExpand_Tick(object? sender, EventArgs e)
+    {
+        var group = _sceneTreeHoverGroup;
+        SetSceneTreeHoverGroup(null);
+        if (group == null || _sceneTreeDragHover is not { } hover ||
+            !ReferenceEquals(group, GetSceneTreeHoverGroup(ResolveSceneTreeDrop(hover.Source, hover.Point))))
+            return;
+
+        group.IsExpanded = true;
+        SceneTree.UpdateLayout();
+        RefreshSceneTreeDragHover();
     }
 
     private static double GetSceneTreeEdgeScrollOffset(ScrollViewer scroller, Rect viewport, Point point)
@@ -151,15 +190,11 @@ public partial class LayerEditorWindow
         return Math.Clamp(offset, 0, scroller.ScrollableHeight);
     }
 
-    private void StopSceneTreeEdgeScroll()
-    {
-        _sceneTreeEdgeScrollTimer?.Stop();
-        _sceneTreeEdgeScrollSource = null;
-    }
-
     private void ClearSceneTreeDragHover()
     {
-        StopSceneTreeEdgeScroll();
+        _sceneTreeDragHover = null;
+        _sceneTreeEdgeScrollTimer?.Stop();
+        SetSceneTreeHoverGroup(null);
         ShowSceneTreeDropTarget(null);
     }
 

@@ -26,7 +26,7 @@ internal static partial class SmokeTestRunner
             {
                 window = new MainWindow();
                 window.RunSceneTreeChecks(previewPath);
-                Console.WriteLine("Scene Tree smoke passed: row layout, Enter/Escape, source and simulation toggles, draft isolation, all source kinds, saved custom names, live switcher status, explicit Go Live controls, nested drag-and-drop, and drag edge scrolling.");
+                Console.WriteLine("Scene Tree smoke passed: row layout, Enter/Escape, source and simulation toggles, draft isolation, all source kinds, saved custom names, live switcher status, explicit Go Live controls, nested drag-and-drop, drag edge scrolling, and hover expansion.");
             }
             catch (Exception ex) { failure = ex; Console.WriteLine(ex); }
             finally

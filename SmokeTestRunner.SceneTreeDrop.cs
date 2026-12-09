@@ -90,6 +90,7 @@ public partial class LayerEditorWindow
             _owner.BuildLayerEditorSources()[0].Children[0].Id == plane.Id,
             "Reordering siblings failed or applied a Draft Mode reorder to the live scene.");
 
+        ValidateHoverExpansion();
         ValidateEdgeScrolling();
 
         SceneTreeDropTarget Target(LayerEditorSource dragged, LayerEditorSource anchor, double fraction) =>
@@ -104,6 +105,68 @@ public partial class LayerEditorWindow
 
         static Point At(Rect row, double fraction) => new(row.Left + row.Width / 2, row.Top + row.Height * fraction);
         static Point Middle(Rect row) => At(row, 0.5);
+
+        void ValidateHoverExpansion()
+        {
+            var secondFill = new LayerEditorSource
+            {
+                Id = Guid.NewGuid(), Kind = LayerEditorSourceKind.ColorPlane,
+                DisplayName = "Second nested fill", Parent = nested
+            };
+            nested.Children.Add(secondFill);
+            nested.IsExpanded = false;
+            UpdateLayout();
+
+            try
+            {
+                var header = Header(nested);
+                var center = Middle(header);
+                Check(UpdateSceneTreeDragHover(alternate, At(header, 0.10)) &&
+                    _sceneTreeHoverExpandTimer?.IsEnabled != true, "The before slot started expanding a group.");
+                Check(!UpdateSceneTreeDragHover(nested, center) &&
+                    _sceneTreeHoverExpandTimer?.IsEnabled != true, "Dragging a group over itself started expanding it.");
+
+                Check(UpdateSceneTreeDragHover(alternate, center) && !nested.IsExpanded &&
+                    _sceneTreeHoverExpandTimer?.IsEnabled == true, "A valid hover did not start a delayed expansion.");
+                UpdateSceneTreeDragHover(alternate, At(header, 0.90));
+                Check(!nested.IsExpanded && _sceneTreeHoverExpandTimer?.IsEnabled == false,
+                    "Moving to the after slot did not cancel expansion.");
+
+                UpdateSceneTreeDragHover(alternate, center);
+                ClearSceneTreeDragHover();
+                Check(!nested.IsExpanded && _sceneTreeHoverExpandTimer?.IsEnabled == false,
+                    "Cancelling a drag left a group pending expansion.");
+
+                long started = Environment.TickCount64;
+                Check(UpdateSceneTreeDragHover(alternate, center), "Returning to the group did not restart expansion.");
+                WaitUntil(() => nested.IsExpanded, "A stationary drag did not open the collapsed group.");
+                Check(Environment.TickCount64 - started >= 950 &&
+                    FindTreeViewItem(SceneTree, fill)?.IsVisible == true &&
+                    FindTreeViewItem(SceneTree, secondFill)?.IsVisible == true &&
+                    alternate.Parent == null && nested.Children.Count == 2,
+                    "Hovering opened the wrong rows, applied a move, or skipped the delay.");
+
+                var between = At(Header(secondFill), 0.10);
+                Check(UpdateSceneTreeDragHover(alternate, between) && SceneTreeDropLine.IsVisible &&
+                    SceneTreeDropLabelText.Text == "Before Second nested fill", "The drop indicator did not target the new sibling slot.");
+                var target = Target(alternate, secondFill, 0.10);
+                ClearSceneTreeDragHover();
+                ApplySceneTreeDrop(alternate, target);
+                Check(alternate.Parent == nested && nested.Children[0] == fill &&
+                    nested.Children[1] == alternate && nested.Children[2] == secondFill,
+                    "Dropping between the newly revealed children did not insert at that position.");
+
+                var lastBranch = GetSceneTreeBounds(FindTreeViewItem(SceneTree, switcher)!);
+                var root = ResolveSceneTreeDrop(alternate, new Point(lastBranch.Left + 2, lastBranch.Bottom + 5));
+                Check(root?.Position == SceneTreeDropPosition.EndOfScene, "Could not restore the root-level fixture.");
+                ApplySceneTreeDrop(alternate, root!);
+            }
+            finally
+            {
+                ClearSceneTreeDragHover();
+                nested.Children.Remove(secondFill);
+            }
+        }
 
         void ValidateEdgeScrolling()
         {

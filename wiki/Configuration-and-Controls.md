@@ -13,7 +13,7 @@ Live Mode applies changes immediately. Draft Mode keeps them in the editor until
 Drag a layer by its row. The insertion line shows the new order and indentation. The label names the destination.
 
 - Hover near the top or bottom of a row to insert before or after it at the same level. **After** an expanded group draws the line below the whole branch.
-- Hover over the middle of a Layer Group or Layer Switcher row to drop inside it. The group lights up and the layer goes at the end of its children. A collapsed group opens when you drop.
+- Hover over the middle of a Layer Group or Layer Switcher row to drop inside it. The group lights up. Dropping on the group row puts the layer at the end of its children. Keep hovering over a collapsed group for one second to open it, then move the pointer between its children for a specific insertion point.
 - Drop over the empty space below the last branch to move the layer to the end of the scene at the root level.
 
 Hold the pointer near the top or bottom edge of the Scene Tree while dragging to scroll. It scrolls faster closer to the edge. The drop indicator follows the row under the pointer as the tree moves. Move the pointer away from the edge to stop scrolling, then drop at the marked destination.
