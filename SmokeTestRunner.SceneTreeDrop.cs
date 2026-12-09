@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace lifeviz;
 
@@ -89,6 +90,8 @@ public partial class LayerEditorWindow
             _owner.BuildLayerEditorSources()[0].Children[0].Id == plane.Id,
             "Reordering siblings failed or applied a Draft Mode reorder to the live scene.");
 
+        ValidateEdgeScrolling();
+
         SceneTreeDropTarget Target(LayerEditorSource dragged, LayerEditorSource anchor, double fraction) =>
             ResolveSceneTreeDrop(dragged, At(Header(anchor), fraction)) ??
             throw new InvalidOperationException($"Missing drop target for {anchor.TreeLabel} at {fraction}.");
@@ -101,6 +104,83 @@ public partial class LayerEditorWindow
 
         static Point At(Rect row, double fraction) => new(row.Left + row.Width / 2, row.Top + row.Height * fraction);
         static Point Middle(Rect row) => At(row, 0.5);
+
+        void ValidateEdgeScrolling()
+        {
+            for (int i = 1; i <= 20; i++)
+                group.Children.Add(new LayerEditorSource
+                {
+                    Id = Guid.NewGuid(), Kind = LayerEditorSourceKind.ColorPlane,
+                    DisplayName = $"Spacer {i}", Parent = group
+                });
+
+            UpdateLayout();
+            var viewport = FindSceneTreeViewport()!;
+            var scroller = FindAncestor<ScrollViewer>(viewport)!;
+            scroller.ScrollToTop();
+            UpdateLayout();
+            var bounds = GetSceneTreeBounds(viewport);
+            var bottom = new Point(bounds.Left + 90, bounds.Bottom - 2);
+            var top = new Point(bottom.X, bounds.Top + 2);
+            var middle = new Point(bottom.X, bounds.Top + bounds.Height / 2);
+            Check(scroller.ScrollableHeight > 100 && Header(switcher).Top > bounds.Bottom,
+                "The scroll fixture did not put the other group offscreen.");
+
+            try
+            {
+                var label = ResolveSceneTreeDrop(alternate, bottom)?.Label;
+                Check(UpdateSceneTreeDragHover(alternate, bottom), "The bottom edge did not start scrolling.");
+                WaitUntil(() => scroller.VerticalOffset >= 60, "The stationary drag did not scroll down.");
+                var visible = ResolveSceneTreeDrop(alternate, bottom);
+                Check(visible != null && visible.Label != label && SceneTreeDropOverlay.IsVisible &&
+                    SceneTreeDropLabelText.Text == visible.Label, "The preview did not follow the row under a stationary drag.");
+
+                UpdateSceneTreeDragHover(alternate, middle);
+                Check(_sceneTreeEdgeScrollTimer?.IsEnabled == false, "Scrolling continued in the middle of the tree.");
+                double offset = scroller.VerticalOffset;
+                Check(UpdateSceneTreeDragHover(alternate, top), "The top edge did not start scrolling.");
+                WaitUntil(() => scroller.VerticalOffset < offset, "The stationary drag did not scroll up.");
+                WaitUntil(() => _sceneTreeEdgeScrollTimer?.IsEnabled == false, "Scrolling did not stop at the top.");
+                Check(scroller.VerticalOffset == 0, "Upward scrolling stopped before it reached the top.");
+
+                Check(ResolveSceneTreeDrop(group, bottom) == null && UpdateSceneTreeDragHover(group, bottom) &&
+                    _sceneTreeEdgeScrollTimer?.IsEnabled == true, "A group could not scroll past its own invalid drop targets.");
+                ClearSceneTreeDragHover();
+                Check(_sceneTreeEdgeScrollTimer?.IsEnabled == false && SceneTreeDropOverlay.Visibility == Visibility.Collapsed,
+                    "Cancelling an active drag did not stop scrolling and clear the preview.");
+
+                Check(UpdateSceneTreeDragHover(alternate, bottom), "The bottom edge did not restart scrolling.");
+                WaitUntil(() => _sceneTreeEdgeScrollTimer?.IsEnabled == false, "Scrolling did not stop at the bottom.");
+                Check(scroller.VerticalOffset == scroller.ScrollableHeight, "Downward scrolling stopped before it reached the bottom.");
+                var dropPoint = Middle(Header(switcher));
+                Check(UpdateSceneTreeDragHover(alternate, dropPoint) && SceneTreeDropLabelText.Text == "Inside DJ sets",
+                    "The offscreen switcher did not become a group drop target.");
+                var destination = ResolveSceneTreeDrop(alternate, dropPoint);
+                Check(destination?.Parent == switcher, "The indicated destination and drop did not agree after scrolling.");
+                ClearSceneTreeDragHover();
+                ApplySceneTreeDrop(alternate, destination!);
+                Check(alternate.Parent == switcher && switcher.Children[^1] == alternate &&
+                    _sceneTreeEdgeScrollTimer?.IsEnabled == false && SceneTreeDropOverlay.Visibility == Visibility.Collapsed,
+                    "An offscreen group drop failed or kept its drag preview.");
+            }
+            finally
+            {
+                ClearSceneTreeDragHover();
+                scroller.ScrollToTop();
+            }
+        }
+
+        static void WaitUntil(Func<bool> condition, string message)
+        {
+            var frame = new DispatcherFrame();
+            long deadline = Environment.TickCount64 + 3000;
+            var poll = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
+            poll.Tick += (_, _) => frame.Continue = !condition() && Environment.TickCount64 < deadline;
+            poll.Start();
+            try { Dispatcher.PushFrame(frame); }
+            finally { poll.Stop(); }
+            Check(condition(), message);
+        }
 
         void SavePreview(string suffix)
         {

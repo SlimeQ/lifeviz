@@ -812,6 +812,8 @@
                                       SelectedItemChanged="SceneTree_SelectedItemChanged"
                                       PreviewKeyDown="LayerTree_PreviewKeyDown"
                                       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                      ScrollViewer.CanContentScroll="False"
+                                      ScrollViewer.ScrollChanged="SceneTree_ScrollChanged"
                                       PreviewMouseLeftButtonDown="SceneTree_PreviewMouseLeftButtonDown"
                                       PreviewMouseLeftButtonUp="SceneTree_ClearDragCandidate"
                                       MouseLeave="SceneTree_ClearDragCandidate"

@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace lifeviz;
 
@@ -11,6 +12,9 @@ public partial class LayerEditorWindow
 {
     private Point _sceneTreeDragStart;
     private LayerEditorSource? _sceneTreeDragCandidate;
+    private DispatcherTimer? _sceneTreeEdgeScrollTimer;
+    private LayerEditorSource? _sceneTreeEdgeScrollSource;
+    private Point _sceneTreeEdgeScrollPoint;
 
     private enum SceneTreeDropPosition { Before, After, Inside, EndOfScene }
 
@@ -50,7 +54,7 @@ public partial class LayerEditorWindow
         }
         finally
         {
-            ShowSceneTreeDropTarget(null);
+            ClearSceneTreeDragHover();
         }
     }
 
@@ -58,36 +62,113 @@ public partial class LayerEditorWindow
 
     private void SceneTree_DragOver(object sender, DragEventArgs e)
     {
-        var target = GetSceneTreeDropTarget(e);
-        ShowSceneTreeDropTarget(target);
-        e.Effects = target != null ? DragDropEffects.Move : DragDropEffects.None;
         e.Handled = true;
+        e.Effects = DragDropEffects.None;
+        if (e.Data.GetData(typeof(LayerEditorSource)) is not LayerEditorSource dragged)
+        {
+            ClearSceneTreeDragHover();
+            return;
+        }
+
+        if (UpdateSceneTreeDragHover(dragged, e.GetPosition(SceneTreeDropHost)))
+            e.Effects = DragDropEffects.Move;
     }
 
-    private void SceneTree_DragLeave(object sender, DragEventArgs e) => ShowSceneTreeDropTarget(null);
+    private void SceneTree_DragLeave(object sender, DragEventArgs e) => ClearSceneTreeDragHover();
 
     private void SceneTree_Drop(object sender, DragEventArgs e)
     {
-        var target = GetSceneTreeDropTarget(e);
-        ShowSceneTreeDropTarget(null);
+        ClearSceneTreeDragHover();
         e.Handled = true;
         e.Effects = DragDropEffects.None;
-        if (target == null || e.Data.GetData(typeof(LayerEditorSource)) is not LayerEditorSource dragged)
+        if (e.Data.GetData(typeof(LayerEditorSource)) is not LayerEditorSource dragged ||
+            ResolveSceneTreeDrop(dragged, e.GetPosition(SceneTreeDropHost)) is not { } target)
             return;
 
         ApplySceneTreeDrop(dragged, target);
         e.Effects = DragDropEffects.Move;
     }
 
-    private SceneTreeDropTarget? GetSceneTreeDropTarget(DragEventArgs e) =>
-        e.Data.GetData(typeof(LayerEditorSource)) is LayerEditorSource dragged
-            ? ResolveSceneTreeDrop(dragged, e.GetPosition(SceneTreeDropHost))
-            : null;
+    private bool UpdateSceneTreeDragHover(LayerEditorSource dragged, Point point)
+    {
+        var target = ResolveSceneTreeDrop(dragged, point);
+        ShowSceneTreeDropTarget(target);
+
+        if (FindSceneTreeViewport() is { } viewport &&
+            FindAncestor<ScrollViewer>(viewport) is { } scroller &&
+            GetSceneTreeEdgeScrollOffset(scroller, GetSceneTreeBounds(viewport), point) != scroller.VerticalOffset)
+        {
+            _sceneTreeEdgeScrollSource = dragged;
+            _sceneTreeEdgeScrollPoint = point;
+            _sceneTreeEdgeScrollTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(25),
+                DispatcherPriority.Input, SceneTreeEdgeScroll_Tick, Dispatcher);
+            _sceneTreeEdgeScrollTimer.Start();
+            // The row under a stationary pointer may become a valid drop target as it scrolls.
+            return true;
+        }
+
+        StopSceneTreeEdgeScroll();
+        return target != null;
+    }
+
+    private void SceneTreeEdgeScroll_Tick(object? sender, EventArgs e)
+    {
+        if (FindSceneTreeViewport() is { } viewport && FindAncestor<ScrollViewer>(viewport) is { } scroller)
+        {
+            double offset = GetSceneTreeEdgeScrollOffset(scroller, GetSceneTreeBounds(viewport), _sceneTreeEdgeScrollPoint);
+            if (offset != scroller.VerticalOffset)
+            {
+                scroller.ScrollToVerticalOffset(offset);
+                return;
+            }
+        }
+
+        StopSceneTreeEdgeScroll();
+    }
+
+    private void SceneTree_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        // Scrolling changes the visible rows even when Windows sends no new DragOver event.
+        if (e.VerticalChange != 0 && _sceneTreeEdgeScrollSource is { } dragged)
+            ShowSceneTreeDropTarget(ResolveSceneTreeDrop(dragged, _sceneTreeEdgeScrollPoint));
+    }
+
+    private static double GetSceneTreeEdgeScrollOffset(ScrollViewer scroller, Rect viewport, Point point)
+    {
+        double offset = scroller.VerticalOffset;
+        if (!viewport.Contains(point) || scroller.ScrollableHeight <= 0) return offset;
+
+        double edge = Math.Min(44, viewport.Height / 4);
+        if (edge <= 0) return offset;
+
+        double fromTop = point.Y - viewport.Top;
+        double fromBottom = viewport.Bottom - point.Y;
+        if (fromTop < edge)
+            offset -= 4 + 12 * (1 - fromTop / edge);
+        else if (fromBottom < edge)
+            offset += 4 + 12 * (1 - fromBottom / edge);
+
+        return Math.Clamp(offset, 0, scroller.ScrollableHeight);
+    }
+
+    private void StopSceneTreeEdgeScroll()
+    {
+        _sceneTreeEdgeScrollTimer?.Stop();
+        _sceneTreeEdgeScrollSource = null;
+    }
+
+    private void ClearSceneTreeDragHover()
+    {
+        StopSceneTreeEdgeScroll();
+        ShowSceneTreeDropTarget(null);
+    }
+
+    private ScrollContentPresenter? FindSceneTreeViewport() =>
+        FindVisualChildren<ScrollContentPresenter>(SceneTree).FirstOrDefault();
 
     private SceneTreeDropTarget? ResolveSceneTreeDrop(LayerEditorSource dragged, Point point)
     {
-        var viewportElement = FindVisualChildren<ScrollContentPresenter>(SceneTree).FirstOrDefault();
-        if (viewportElement == null) return null;
+        if (FindSceneTreeViewport() is not { } viewportElement) return null;
 
         var viewport = GetSceneTreeBounds(viewportElement);
         if (viewport.Width < 10 || viewport.Height < 10 || !viewport.Contains(point)) return null;
