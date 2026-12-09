@@ -26,7 +26,7 @@ internal static partial class SmokeTestRunner
             {
                 window = new MainWindow();
                 window.RunSceneTreeChecks(previewPath);
-                Console.WriteLine("Scene Tree smoke passed: row layout, Enter/Escape, source and simulation toggles, draft isolation, all source kinds, saved custom names, live switcher status, and explicit Go Live controls.");
+                Console.WriteLine("Scene Tree smoke passed: row layout, Enter/Escape, source and simulation toggles, draft isolation, all source kinds, saved custom names, live switcher status, explicit Go Live controls, and nested drag-and-drop.");
             }
             catch (Exception ex) { failure = ex; Console.WriteLine(ex); }
             finally
@@ -204,6 +204,22 @@ public partial class LayerEditorWindow
             png.Save(stream);
         }
 
+        var moveAfter = ResolveSceneTreeDrop(plane, DropPoint(simulation, 0.9));
+        Check(moveAfter != null, "A valid live reorder was rejected.");
+        ApplySceneTreeDrop(plane, moveAfter!);
+        Check(_owner.BuildLayerEditorSources()[0].Children[1].Id == plane.Id && IsBadgeVisible(Current(clipId)) &&
+            _viewModel.SelectedSource?.Id == planeId, "A live reorder lost the layer order, active DJ set, or editor selection.");
+        var moveBack = ResolveSceneTreeDrop(Current(planeId), DropPoint(Current(simulationId), 0.1));
+        Check(moveBack != null, "The reverse live reorder was rejected.");
+        ApplySceneTreeDrop(Current(planeId), moveBack!);
+        Check(_owner.BuildLayerEditorSources()[0].Children[0].Id == plane.Id, "The live scene did not restore the order.");
+
+        shared = Current(sharedId);
+        plane = Current(planeId);
+        clip = Current(clipId);
+        alternate = Current(alternateId);
+        simulation = Current(simulationId);
+
         SetLiveModeForSmoke(false);
         _viewModel.LiveMode = false;
         Check(!GoLiveButton(alternate).IsEnabled, "Draft Mode should not offer a live switch.");
@@ -214,6 +230,8 @@ public partial class LayerEditorWindow
         var live = _owner.BuildLayerEditorSources().SelectMany(source => source.Children).Single(item => item.Id == clipId);
         Check(clip.DisplayName == "Draft set name" && !clip.Enabled && IsBadgeVisible(clip) &&
             live.DisplayName == "Heavy House fallback" && live.Enabled, "Draft row edits affected the live scene.");
+
+        ValidateSceneTreeDropForSmoke(shared, plane, simulation, clip, alternate, previewPath);
 
         _viewModel.Sources = new ObservableCollection<LayerEditorSource>(
             Enum.GetValues<LayerEditorSourceKind>().Select(kind =>
@@ -226,6 +244,14 @@ public partial class LayerEditorWindow
         Check(Enum.GetValues<LayerEditorSourceKind>().All(kind => restored.Any(layer =>
             layer.Kind == kind && layer.CustomName == $"Named {kind}" && layer.TreeLabel == layer.CustomName)),
             "A source type lost its custom name in scene save/load.");
+
+        LayerEditorSource Current(Guid id) => FindSourceById(_viewModel.Sources, id)!;
+
+        Point DropPoint(LayerEditorSource model, double fraction)
+        {
+            var row = GetSceneTreeBounds(FindLayerTreeRow(SceneTree, model)!);
+            return new Point(row.Left + row.Width / 2, row.Top + row.Height * fraction);
+        }
 
         bool IsBadgeVisible(LayerEditorSource model) =>
             StatusSlot(model).Children.OfType<Border>().Single().Visibility == Visibility.Visible;

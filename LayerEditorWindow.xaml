@@ -791,29 +791,43 @@
                         <Button Content="AutoClip" Click="AddChildAutoClip_Click" />
                     </WrapPanel>
 
-                    <Border Grid.Row="2"
+                    <Border x:Name="SceneTreeDropFrame" Grid.Row="2"
                             BorderBrush="#2A2A2A"
                             BorderThickness="1"
                             CornerRadius="4"
                             Padding="4"
                             Background="#141414"
                             AllowDrop="True"
+                            DragEnter="SceneTree_DragOver"
                             DragOver="SceneTree_DragOver"
+                            DragLeave="SceneTree_DragLeave"
                             Drop="SceneTree_Drop">
-                        <TreeView x:Name="SceneTree"
-                                  ItemsSource="{Binding Sources}"
-                                  ItemTemplate="{StaticResource LayerTreeTemplate}"
-                                  ItemContainerStyle="{StaticResource LayerTreeItemStyle}"
-                                  Background="Transparent"
-                                  BorderThickness="0"
-                                  SelectedItemChanged="SceneTree_SelectedItemChanged"
-                                  PreviewKeyDown="LayerTree_PreviewKeyDown"
-                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                  PreviewMouseLeftButtonDown="SceneTree_PreviewMouseLeftButtonDown"
-                                  PreviewMouseLeftButtonUp="SceneTree_ClearDragCandidate"
-                                  MouseLeave="SceneTree_ClearDragCandidate"
-                                  PreviewMouseMove="SceneTree_PreviewMouseMove"
-                                  AllowDrop="True" />
+                        <Grid x:Name="SceneTreeDropHost" ClipToBounds="True">
+                            <TreeView x:Name="SceneTree"
+                                      ItemsSource="{Binding Sources}"
+                                      ItemTemplate="{StaticResource LayerTreeTemplate}"
+                                      ItemContainerStyle="{StaticResource LayerTreeItemStyle}"
+                                      Background="Transparent"
+                                      BorderThickness="0"
+                                      SelectedItemChanged="SceneTree_SelectedItemChanged"
+                                      PreviewKeyDown="LayerTree_PreviewKeyDown"
+                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                      PreviewMouseLeftButtonDown="SceneTree_PreviewMouseLeftButtonDown"
+                                      PreviewMouseLeftButtonUp="SceneTree_ClearDragCandidate"
+                                      MouseLeave="SceneTree_ClearDragCandidate"
+                                      PreviewMouseMove="SceneTree_PreviewMouseMove"
+                                      AllowDrop="True" />
+                            <Canvas x:Name="SceneTreeDropOverlay" IsHitTestVisible="False" Visibility="Collapsed">
+                                <Border x:Name="SceneTreeDropGroup" BorderBrush="#72C9B9" BorderThickness="2"
+                                        Background="#2872C9B9" CornerRadius="4" />
+                                <Border x:Name="SceneTreeDropLine" Background="#72C9B9" CornerRadius="1" />
+                                <Border x:Name="SceneTreeDropLabel" Background="#174743" BorderBrush="#72C9B9"
+                                        BorderThickness="1" CornerRadius="3" Padding="5,1">
+                                    <TextBlock x:Name="SceneTreeDropLabelText" Foreground="#F1FFFC" FontSize="11"
+                                               TextTrimming="CharacterEllipsis" />
+                                </Border>
+                            </Canvas>
+                        </Grid>
                     </Border>
 
                     <WrapPanel Grid.Row="3" Margin="0,8,0,0">

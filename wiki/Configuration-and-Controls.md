@@ -8,6 +8,16 @@ Groups expand to show their children and remember when you collapse them during 
 
 Live Mode applies changes immediately. Draft Mode keeps them in the editor until **Apply**. Custom names are part of the saved scene and stay with their layer when you replace media, edit a playlist, or change a camera.
 
+## Reorder layers in the Scene Tree
+
+Drag a layer by its row. The insertion line shows the new order and indentation. The label names the destination.
+
+- Hover near the top or bottom of a row to insert before or after it at the same level. **After** an expanded group draws the line below the whole branch.
+- Hover over the middle of a Layer Group or Layer Switcher row to drop inside it. The group lights up and the layer goes at the end of its children. A collapsed group opens when you drop.
+- Drop over the empty space below the last branch to move the layer to the end of the scene at the root level.
+
+Use **Esc** to cancel a drag. In Live Mode the reorder applies as soon as you drop. In Draft Mode it waits for **Apply**.
+
 ## Duplicate a layer
 
 Select a layer in the Scene Tree and click **Duplicate Layer** below it, or press **Ctrl+D** with the tree focused. The editor inserts and selects the copy directly below the original at the same level. Duplicating a group copies its children, so you can copy a whole DJ set and then edit the copy's AutoClip playlist.
