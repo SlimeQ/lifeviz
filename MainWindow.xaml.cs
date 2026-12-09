@@ -384,7 +384,7 @@ public partial class MainWindow : Window
     {
         var app = Application.Current as App;
         _sceneBank = app?.StartupSceneBank;
-        _sceneBankOptions = app?.SceneBankOptions ?? new();
+        _bankAtStartup = _sceneBank != null;
         Logger.Initialize();
         FileCaptureService.TempoClock = new SceneTempoClock(this);
         if (_sceneBank == null && !App.IsSmokeTestMode && !App.IsDiagnosticTestMode && !BackgroundBakeWorker.IsWorker)
@@ -407,7 +407,8 @@ public partial class MainWindow : Window
         };
         _configSaveTimer.Tick += ConfigSaveTimer_Tick;
         InitializeComponent();
-        if (_sceneBank == null) InitializeLiveVjControls();
+        PreviewKeyDown += SceneBankControls_OnPreviewKeyDown;
+        if (!_bankAtStartup) InitializeLiveVjControls();
         Closing += BackgroundBakeWindow_Closing;
         StateChanged += MainWindow_StateChanged;
         ApplyVersionIdentity();
@@ -490,7 +491,7 @@ public partial class MainWindow : Window
         RunShutdownStep("scene snapshot", () =>
         {
             _configSaveTimer.Stop();
-            if (_configReady && !_configLoadBlocked)
+            if (_sceneBank == null && _configReady && !_configLoadBlocked)
             {
                 QueueConfigWrite(SerializeCurrentConfig());
                 _configSaveDirty = false;
@@ -551,12 +552,12 @@ public partial class MainWindow : Window
         RunShutdownStep("stream audio relay", ShutdownStreamAudioRelay);
         RunShutdownStep("timer cleanup", () =>
         {
-            if (_sceneBank == null) MarkStartupComplete();
+            if (!_bankAtStartup) MarkStartupComplete();
             DisableHighResolutionTimer();
         });
         RunShutdownStep("configuration flush", FlushPendingConfigSave);
         _uiStallWatchdog?.Dispose();
-        if (_sceneBank == null) SessionHealth.EndSession();
+        if (!_bankAtStartup) SessionHealth.EndSession();
 
         Logger.Shutdown();
     }
@@ -721,7 +722,7 @@ public partial class MainWindow : Window
 
     private bool TryBeginWindowDragOrToggleFullscreen(MouseButtonEventArgs e)
     {
-        if (_sceneBank != null || e.ChangedButton != MouseButton.Left)
+        if (_bankAtStartup || e.ChangedButton != MouseButton.Left)
         {
             return false;
         }
@@ -857,11 +858,6 @@ public partial class MainWindow : Window
     private void MainWindow_StateChanged(object? sender, EventArgs e)
     {
         RefreshMinimizedMediaSuspension();
-        if (_resumePreviewAfterSceneBank && WindowState != WindowState.Minimized)
-        {
-            _resumePreviewAfterSceneBank = false;
-            AttachRenderLoop();
-        }
     }
 
     private void ApplyPowerMediaSuspension(bool suspend)
@@ -5087,6 +5083,7 @@ public partial class MainWindow : Window
 
     internal void OpenLayerEditor()
     {
+        if (_sceneBank != null) return;
         try
         {
             if (_layerEditorWindow == null)
@@ -6727,7 +6724,7 @@ public partial class MainWindow : Window
 
     private void NotifyLayerEditorSourcesChanged()
     {
-        if (_suppressLayerEditorRefresh)
+        if (_sceneBank != null || _suppressLayerEditorRefresh)
         {
             return;
         }
@@ -12078,7 +12075,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void EnterFullscreen(bool applyConfig = false, SceneBankDisplay? sceneBankDisplay = null)
+    private void EnterFullscreen(bool applyConfig = false)
     {
         if (_isFullscreen)
         {
@@ -12093,17 +12090,13 @@ public partial class MainWindow : Window
         WindowState = WindowState.Normal;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
-        if (_sceneBank != null) Topmost = true;
+        if (_bankAtStartup) Topmost = true;
         _isFullscreen = true;
-
-        if (sceneBankDisplay == null || !PositionSceneBankWindow(_windowHandle, sceneBankDisplay.Bounds, resize: true))
-        {
-            var monitorBounds = GetCurrentMonitorBounds();
-            Left = monitorBounds.Left;
-            Top = monitorBounds.Top;
-            Width = monitorBounds.Width;
-            Height = monitorBounds.Height;
-        }
+        var monitorBounds = GetCurrentMonitorBounds();
+        Left = monitorBounds.Left;
+        Top = monitorBounds.Top;
+        Width = monitorBounds.Width;
+        Height = monitorBounds.Height;
         if (!applyConfig)
         {
             SaveConfig();
@@ -20549,7 +20542,7 @@ public partial class MainWindow : Window
         TimeSpan timeout = TimeSpan.FromSeconds(5);
         var stopwatch = Stopwatch.StartNew();
         _configSaveTimer.Stop();
-        if (IsAutosaveBlocked && _configLoadAttempted)
+        if (_sceneBank == null && IsAutosaveBlocked && _configLoadAttempted)
         {
             _configSaveDirty = false;
             WriteBlockedSceneRecoveryNow();

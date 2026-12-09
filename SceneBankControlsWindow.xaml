@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:ClassModifier="internal"
         Title="LifeViz Scene Controls" Width="340" Height="350" MinWidth="280" MinHeight="260"
-        ShowInTaskbar="False" Topmost="True" WindowStartupLocation="Manual"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
         Background="#171717" Foreground="#F2F2F2" FontSize="14">
     <Grid Margin="16">
         <Grid.RowDefinitions>
@@ -21,7 +21,7 @@
         </ScrollViewer>
         <DockPanel Grid.Row="2" Margin="0,10,0,0" LastChildFill="False">
             <Button DockPanel.Dock="Left" Content="Hide Controls" Click="HideControls_Click" Padding="10,5" />
-            <Button DockPanel.Dock="Right" Content="End Show" Click="EndShow_Click" Padding="10,5" />
+            <Button DockPanel.Dock="Right" Content="Unload Bank" Click="UnloadBank_Click" Padding="10,5" />
         </DockPanel>
     </Grid>
 </Window>

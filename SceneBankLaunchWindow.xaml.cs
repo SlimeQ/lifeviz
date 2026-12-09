@@ -3,7 +3,6 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using Microsoft.Win32;
-using SceneBankDisplay = lifeviz.MainWindow.SceneBankDisplay;
 
 namespace lifeviz;
 
@@ -17,25 +16,22 @@ internal partial class SceneBankLaunchWindow : Window
     private readonly ObservableCollection<Entry> _scenes = new();
     private bool _dirty;
 
-    internal SceneBankLaunchWindow(IReadOnlyList<SceneBankDisplay> displays, string? currentDisplay)
+    internal SceneBankLaunchWindow(string? currentBankPath = null)
     {
         InitializeComponent();
-        DisplayList.ItemsSource = displays;
-        DisplayList.SelectedItem = displays.FirstOrDefault(display => display.DeviceName == currentDisplay) ?? displays.FirstOrDefault();
-        DisplayList.IsEnabled = displays.Count > 1;
-        ControlsLocationText.Text = displays.Count > 1
-            ? "Scene Controls opens on a separate display. F2 shows or hides it."
-            : "With one display, Scene Controls appears over the visuals. F2 shows or hides it.";
-
         SceneList.ItemsSource = _scenes;
         SceneList.SelectionChanged += (_, _) => RefreshState();
         RefreshState();
+        if (currentBankPath != null)
+        {
+            try { OpenBank(currentBankPath); }
+            catch (Exception ex) { ShowError(ex.Message); }
+        }
     }
 
     internal string? BankPath { get; private set; }
-    internal SceneBankLaunchOptions Options { get; private set; } = new();
-    internal SceneBankLaunchOptions BuildOptions(bool showControls) =>
-        new((DisplayList.SelectedItem as SceneBankDisplay)?.DeviceName, showControls);
+    internal SceneBank? SelectedBank { get; private set; }
+    internal bool ShowControls { get; private set; }
 
     private void NewBank_Click(object sender, RoutedEventArgs e)
     {
@@ -145,16 +141,16 @@ internal partial class SceneBankLaunchWindow : Window
         RefreshState();
     }
 
-    private void StartWithControls_Click(object sender, RoutedEventArgs e) => StartShow(showControls: true);
-    private void StartFullscreen_Click(object sender, RoutedEventArgs e) => StartShow(showControls: false);
+    private void LoadWithControls_Click(object sender, RoutedEventArgs e) => LoadBank(showControls: true);
+    private void LoadBank_Click(object sender, RoutedEventArgs e) => LoadBank(showControls: false);
 
-    private void StartShow(bool showControls)
+    private void LoadBank(bool showControls)
     {
         if ((BankPath == null || _dirty) && !PromptSaveBank()) return;
         try
         {
-            SceneBank.Load(BankPath!);
-            Options = BuildOptions(showControls);
+            SelectedBank = SceneBank.Load(BankPath!);
+            ShowControls = showControls;
             DialogResult = true;
         }
         catch (Exception ex) { ShowError(ex.Message); }
@@ -187,8 +183,8 @@ internal partial class SceneBankLaunchWindow : Window
         EmptyText.Visibility = hasScenes ? Visibility.Collapsed : Visibility.Visible;
         NewBankButton.IsEnabled = hasScenes || BankPath != null;
         SaveBankButton.IsEnabled = hasScenes;
-        StartFullscreenButton.IsEnabled = hasScenes;
-        StartWithControlsButton.IsEnabled = hasScenes;
+        LoadBankButton.IsEnabled = hasScenes;
+        LoadWithControlsButton.IsEnabled = hasScenes;
         RemoveButton.IsEnabled = selected >= 0;
         MoveUpButton.IsEnabled = selected > 0;
         MoveDownButton.IsEnabled = selected >= 0 && selected < _scenes.Count - 1;

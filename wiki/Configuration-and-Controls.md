@@ -6,11 +6,9 @@
 2. Click **Scene Banks…** in the Scene Editor or the main right-click menu. Use **Add Scenes…** to select the exports, or **Open Bank…** to load an existing `bank.json`.
 3. Use **Move Up**, **Move Down**, and **Remove** to arrange the set order. Put the generic Heavy House scene first to use it at startup and as the D-pad Down destination. A bank can also contain a single scene.
 4. Click **Save Bank…**. LifeViz writes the JSON with paths relative to the bank when possible. Keep the referenced scene exports and their media files available.
-5. Choose the **Projection display** and click **Start with Scene Controls** for the popout or **Start Fullscreen Only** to open with just the visuals. LifeViz prompts you to save any bank edits before starting.
+5. Click **Load with Scene Controls** for the popout or **Load Bank** for the bank on its own. LifeViz prompts you to save any bank edits before loading.
 
-The regular LifeViz window minimizes while the show runs when it is idle and comes back when you end the show.
-
-In **Scene Controls**, click a scene name to take it live immediately. The current scene name updates for both clicks and controller switches. With Windows set to **Extend** across two displays, the popout opens on a different display from the fullscreen visuals. On one display it floats over the visuals until hidden. Click **Hide Controls** or press **F2** while LifeViz has focus. **F2** also reopens it. Click **End Show** in the popout or press **Alt+F4** with the fullscreen window focused to exit the show.
+The first bank scene immediately takes over the current LifeViz window. The window stays where it is, whether windowed or fullscreen. Click a scene name in the popout to switch. **F2** shows or hides the controls, and **Scene Controls…** in the main right-click menu also opens them. Click **Unload Bank** in the popout or **Unload Scene Bank** in the main menu to return to the previous scene and the Scene Editor. Loading another bank replaces the active bank.
 
 For command-line launch, run `lifeviz.exe --scene-bank "C:\Shows\Heavy House\bank.json"` from the executable's folder. Add `--scene-bank-controls` to open the panel at launch. Without that flag, the command opens the fullscreen visuals and **F2** can still bring up the panel.
 
@@ -22,7 +20,7 @@ For command-line launch, run `lifeviz.exe --scene-bank "C:\Shows\Heavy House\ban
 
 Each press takes effect once. If a controller disconnects, the current scene keeps running. Release any held direction and press again after reconnecting.
 
-The bank uses the microphone selected under **Audio Source** in a regular LifeViz session, or the Windows default input if that selection is unavailable. Playback audio from media layers is muted. The show reads the bank and regular scene autosave without writing to them. Failed switches keep the current scene live and report the error in Scene Controls when it is open. Launch and switch errors go to `%APPDATA%\lifeviz\logs\scene-bank.log`.
+The bank uses the microphone selected under **Audio Source** before loading, or the Windows default input if that selection is unavailable. Media audio is muted while the bank is active. LifeViz saves pending editor changes before taking the bank live and suspends scene autosave until the bank is unloaded. Failed loads and switches leave the current scene live. The app logs menu-launched banks in `%APPDATA%\lifeviz\logs\lifeviz.log` and command-line banks in `scene-bank.log` in the same folder.
 
 **Sync Crates to Media Library…** in the output window right-click menu downloads selected ZIPs into one shared local library. It leaves the current scene alone. See [Syncing remote crates](Importing-Remote-Crates.md).
 

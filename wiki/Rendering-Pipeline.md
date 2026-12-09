@@ -6,7 +6,7 @@ Launch parses the bank and its scene exports into memory. A switch prepares the 
 
 Each scene still supplies its own layer stack, simulation mappings, and project rendering settings. The microphone capture and beat detector run across scene changes. The render loop reevaluates spectrum demand for the incoming mappings using that same input session. All media playback audio is muted in bank mode. See [Live scene banks](Configuration-and-Controls.md#live-scene-banks).
 
-The menu launches the show in its own process and suspends the idle editor preview while it is minimized. The fullscreen projection stays on the selected monitor. The optional Scene Controls window is owned by the projection window and sends scene changes through the same switch path as the controller. Closing the popout leaves presentation and microphone analysis running.
+Loading a bank from the menu stages the first scene in the existing main window and replaces the authoring scene there. LifeViz snapshots the prior scene settings and source configuration before the switch, releases the displaced media sessions, and rebuilds that scene on unload. The Scene Editor is unavailable during the bank and autosave resumes after the previous scene is restored. Scene Controls is owned by the main window and sends scene changes through the same switch path as the controller. Closing the popout leaves presentation and microphone analysis running.
 
 ## Shared live movie and audio clock
 

@@ -1,29 +1,36 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
 
 namespace lifeviz;
 
 public partial class MainWindow
 {
-    internal async Task RunSceneBankChecksAsync()
+    internal async Task RunSceneBankChecksAsync(SceneBank bank, SceneBank brokenBank, string configPath)
     {
         static void Require(bool condition, string message) => SmokeTestRunner.RequireSceneCheck(condition, message);
 
-        Require(_sceneBankIndex == 0 && _sources.Single().DisplayName == "House", "The first scene must go live at launch.");
-        Require(_isFullscreen && ChromeBar.Visibility == Visibility.Collapsed && FpsText.Visibility == Visibility.Collapsed &&
-            !ContextMenuService.GetIsEnabled(Root) && !_sourceAudioMasterEnabled && !_configReady && _sceneBankControls == null,
-            "Show mode must use fullscreen visuals, silent media, and read-only scene settings.");
+        _scenePersistenceTestPath = configPath;
+        _configReady = true;
+        _sources.Add(CaptureSource.CreateColorPlane(12, 34, 56, "Original editor scene"));
+        InitializeVisualizer();
+        SaveConfig();
+        FlushPendingConfigSave();
+        string savedPreview = File.ReadAllText(configPath);
+        string originalScene = _sources.Single().DisplayName;
+        IntPtr originalHandle = _windowHandle;
+        var originalBounds = new Rect(Left, Top, Width, Height);
+
+        Require(!TryLoadSceneBank(brokenBank, showControls: true, out _) && _sceneBank == null &&
+            _sources.Single().DisplayName == originalScene && _configReady,
+            "A bank with a failed first scene must leave the current scene and autosave active.");
+        Require(TryLoadSceneBank(bank, showControls: false, out _) && _sceneBankIndex == 0 &&
+            _sources.Single().DisplayName == "House", "Loading a bank must replace the previous scene immediately.");
+        Require(_windowHandle == originalHandle && !_isFullscreen && new Rect(Left, Top, Width, Height) == originalBounds &&
+            ContextMenuService.GetIsEnabled(Root) && ShowSceneBankControlsMenuItem.IsEnabled && !_sourceAudioMasterEnabled &&
+            !_configReady && _sceneBankControls == null, "Loading from the editor must keep the existing window and expose optional controls.");
         await WaitForSceneBankFrameAsync(_renderBackend.PresentationDrawCount);
-        var displays = GetSceneBankDisplays();
-        var output = GetSceneBankDisplay(MonitorFromWindow(_windowHandle, 2))
-            ?? throw new InvalidOperationException("Could not identify the projection display.");
-        Require(output.DeviceName == _sceneBankOptions.DisplayDevice, "The projection must open on the display selected at launch.");
-        Require(GetWindowRect(_windowHandle, out var bounds) && bounds.left == output.Bounds.X && bounds.top == output.Bounds.Y &&
-            bounds.right - bounds.left == output.Bounds.Width && bounds.bottom - bounds.top == output.Bounds.Height,
-            "The projection must cover the full output display in physical pixels.");
 
         _audioBeatDetector.BeginExternalInput();
         _audioBeatDetector.SetSmokeReactiveState(0.75, 0.5, 0.4, 0.3, 100, 60, 400, 2400);
@@ -31,12 +38,7 @@ public partial class MainWindow
         ToggleSceneBankControls();
         var panel = _sceneBankControls ?? throw new InvalidOperationException("Scene Controls did not open.");
         Require(panel.Owner == this && panel.LiveSceneText.Text == "House scene", "The separate panel must show the current scene name.");
-        if (displays.Count > 1)
-        {
-            var panelDisplay = GetSceneBankDisplay(MonitorFromWindow(new WindowInteropHelper(panel).Handle, 2));
-            Require(panelDisplay != null && panelDisplay.DeviceName != output.DeviceName,
-                "With multiple displays, Scene Controls must open away from the projection display.");
-        }
+
         ((Button)panel.SceneButtons.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Require(_sceneBankIndex == 0 && panel.LiveSceneText.Text == "House scene" && panel.SwitchErrorText.Visibility == Visibility.Visible,
             "A failed click must leave the current name and show the error in the panel.");
@@ -52,6 +54,9 @@ public partial class MainWindow
         Require(_sceneBankControls is { } reopened && reopened.LiveSceneText.Text == "House scene",
             "Reopening Scene Controls must show the current live scene.");
         ToggleSceneBankControls();
+
+        Require(!TryLoadSceneBank(brokenBank, showControls: true, out _) && ReferenceEquals(_sceneBank, bank) &&
+            _sources.Single().DisplayName == "House", "A failed replacement bank must leave the active bank live.");
 
         uint connectedIndex = 0;
         SceneBankDirection? buttons = SceneBankDirection.Left;
@@ -101,6 +106,16 @@ public partial class MainWindow
         }
         Require(_audioBeatDetector.IsRunning && _audioBeatDetector.EnvelopeEnergy == 0.75,
             "The active audio session and its analysis state must survive every switch.");
+
+        SaveConfig();
+        FlushPendingConfigSave();
+        Require(File.ReadAllText(configPath) == savedPreview, "The bank must leave the editor autosave intact.");
+        Require(TryLoadSceneBank(bank, showControls: true, out _) && _sceneBankControls?.Owner == this &&
+            _audioBeatDetector.EnvelopeEnergy == 0.75, "Replacing the bank must reuse the main window and its audio analysis.");
+        await UnloadSceneBankAsync();
+        Require(_sceneBank == null && _sceneBankControls == null && IsVisible && _windowHandle == originalHandle &&
+            !ShowSceneBankControlsMenuItem.IsEnabled && _configReady && _sourceAudioMasterEnabled &&
+            _sources.Single().DisplayName == originalScene, "Unloading must restore the previous scene without closing the main window.");
     }
 
     private async Task WaitForSceneBankFrameAsync(int previousDrawCount)
@@ -115,6 +130,4 @@ public partial class MainWindow
         throw new InvalidOperationException($"Scene bank slot {_sceneBankIndex + 1} did not present a new composite frame.");
     }
 
-    [DllImport("user32.dll")]
-    private static extern bool GetWindowRect(IntPtr window, out NativeRect bounds);
 }

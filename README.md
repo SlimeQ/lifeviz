@@ -1,6 +1,6 @@
 # LifeViz
 
-Open **Scene Banks…** from the Scene Editor or the main context menu to create, reorder, or open a live scene bank. Pick the projection display and click **Start with Scene Controls** to switch scenes by name from a separate popout. **F2** shows or hides the controls. The first scene opens fullscreen and the microphone stays active across switches. The Xbox D-pad and `--scene-bank` command-line launch are also available. See [Live scene bank setup](wiki/Configuration-and-Controls.md#live-scene-banks).
+Open **Scene Banks…** from the Scene Editor or the main context menu to create or load a live scene bank. **Load with Scene Controls** replaces the main view with the first scene and opens the popout. Click scene names or use the Xbox D-pad to switch while the microphone stays active. **F2** shows or hides the popout, and **Unload Bank** returns to the prior scene. See [Live scene bank setup](wiki/Configuration-and-Controls.md#live-scene-banks).
 
 **Sync Crates to Media Library…** pulls hosted ZIPs into a shared local folder. Re-pull to refresh clips at the same paths across scenes; reopen scenes to pick up the new files. See [Syncing remote crates](wiki/Importing-Remote-Crates.md).
 

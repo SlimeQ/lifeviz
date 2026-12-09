@@ -32,7 +32,7 @@ public static class Program
             }
 
             SceneBank? sceneBank = null;
-            var bankOptions = new SceneBankLaunchOptions();
+            bool showSceneControls = args.Contains(SceneBank.ControlsOption, StringComparer.OrdinalIgnoreCase);
             int bankOption = Array.FindIndex(args, arg => arg.Equals(SceneBank.LaunchOption, StringComparison.OrdinalIgnoreCase));
             if (bankOption >= 0)
             {
@@ -42,13 +42,6 @@ public static class Program
                     if (bankOption + 1 == args.Length || args[bankOption + 1].StartsWith("--", StringComparison.Ordinal))
                         throw new ArgumentException($"Expected {SceneBank.LaunchOption} <bank.json>.");
                     sceneBank = SceneBank.Load(args[bankOption + 1]);
-
-                    int displayOption = Array.FindIndex(args, arg => arg.Equals(SceneBank.DisplayOption, StringComparison.OrdinalIgnoreCase));
-                    if (displayOption >= 0 && (displayOption + 1 == args.Length || args[displayOption + 1].StartsWith("--", StringComparison.Ordinal)))
-                        throw new ArgumentException($"Expected {SceneBank.DisplayOption} <display device>.");
-                    bankOptions = new SceneBankLaunchOptions(
-                        displayOption >= 0 ? args[displayOption + 1] : null,
-                        args.Contains(SceneBank.ControlsOption, StringComparer.OrdinalIgnoreCase));
                 }
                 catch (Exception ex)
                 {
@@ -60,7 +53,7 @@ public static class Program
                 App.SuppressErrorDialogs = true;
             }
 
-            var app = new App { StartupSceneBank = sceneBank, SceneBankOptions = bankOptions };
+            var app = new App { StartupSceneBank = sceneBank, ShowStartupSceneControls = showSceneControls };
             app.InitializeComponent();
             Environment.ExitCode = app.Run();
         }

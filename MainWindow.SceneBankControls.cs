@@ -1,173 +1,74 @@
-using System.Diagnostics;
-using System.IO;
-using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Interop;
 
 namespace lifeviz;
 
 public partial class MainWindow
 {
-    private readonly SceneBankLaunchOptions _sceneBankOptions;
     private SceneBankControlsWindow? _sceneBankControls;
-    private bool _resumePreviewAfterSceneBank;
 
-    private async void OpenSceneBank_Click(object sender, RoutedEventArgs e)
-        => await OpenSceneBanksAsync(_rootContextMenuDialogOwner ?? this);
+    private void OpenSceneBank_Click(object sender, RoutedEventArgs e)
+        => OpenSceneBanks(_rootContextMenuDialogOwner ?? this);
 
-    internal async Task OpenSceneBanksAsync(Window owner)
+    internal void OpenSceneBanks(Window owner)
     {
-        if (_sceneBank != null || !OpenSceneBankMenuItem.IsEnabled) return;
+        if (_sceneBankTransition || _isShuttingDown) return;
 
-        OpenSceneBankMenuItem.IsEnabled = false;
-        WindowState? previewState = null;
-        try
-        {
-            IntPtr ownerHandle = new WindowInteropHelper(owner).Handle;
-            var setup = new SceneBankLaunchWindow(GetSceneBankDisplays(),
-                GetSceneBankDisplay(MonitorFromWindow(ownerHandle, 2))?.DeviceName) { Owner = owner };
-            if (setup.ShowDialog() != true || setup.BankPath is not string bankPath) return;
-
-            FlushPendingConfigSave();
-            using var show = Process.Start(CreateSceneBankStartInfo(bankPath, setup.Options))
-                ?? throw new InvalidOperationException("LifeViz could not start the show process.");
-
-            if (!_isRecording && !_isOfflineRendering)
-            {
-                previewState = WindowState;
-                WindowState = WindowState.Minimized;
-                _resumePreviewAfterSceneBank = _renderLoopAttached;
-                if (_resumePreviewAfterSceneBank) DetachRenderLoop();
-            }
-
-            await show.WaitForExitAsync();
-            if (_isShuttingDown) return;
-            RestorePreviewAfterSceneBank(previewState);
-            if (show.ExitCode != 0)
-                MessageBox.Show(this, "The show exited with an error. See %APPDATA%\\lifeviz\\logs\\scene-bank.log.",
-                    "LifeViz Scene Bank", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-        catch (Exception ex)
-        {
-            Logger.Error("Could not open the scene bank from the menu.", ex);
-            if (!_isShuttingDown)
-            {
-                RestorePreviewAfterSceneBank(previewState);
-                MessageBox.Show(this, ex.Message, "LifeViz Scene Bank", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-        finally
-        {
-            if (!_isShuttingDown) OpenSceneBankMenuItem.IsEnabled = true;
-        }
+        var setup = new SceneBankLaunchWindow(_sceneBank?.ManifestPath) { Owner = owner };
+        if (setup.ShowDialog() != true || setup.SelectedBank == null) return;
+        if (!TryLoadSceneBank(setup.SelectedBank, setup.ShowControls, out string? error))
+            MessageBox.Show(owner, error ?? "The bank's first scene could not be loaded.", "LifeViz Scene Bank", MessageBoxButton.OK, MessageBoxImage.Error);
     }
 
-    private void RestorePreviewAfterSceneBank(WindowState? state)
-    {
-        if (state is WindowState previous && WindowState == WindowState.Minimized)
-            WindowState = previous;
-    }
+    private void ShowSceneBankControls_Click(object sender, RoutedEventArgs e) => ShowSceneBankControls();
 
-    internal static ProcessStartInfo CreateSceneBankStartInfo(string path, SceneBankLaunchOptions options)
-    {
-        string executable = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot locate LifeViz.");
-        var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true };
-        if (Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
-            start.ArgumentList.Add(Assembly.GetEntryAssembly()!.Location);
-        start.ArgumentList.Add(SceneBank.LaunchOption);
-        start.ArgumentList.Add(path);
-        if (options.DisplayDevice is { } device)
-        {
-            start.ArgumentList.Add(SceneBank.DisplayOption);
-            start.ArgumentList.Add(device);
-        }
-        if (options.ShowControls) start.ArgumentList.Add(SceneBank.ControlsOption);
-        return start;
-    }
+    private async void UnloadSceneBank_Click(object sender, RoutedEventArgs e) => await UnloadSceneBankAsync();
 
     private void SceneBankControls_OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.F2 || Keyboard.Modifiers != ModifierKeys.None) return;
+        if (_sceneBank == null || e.Key != Key.F2 || Keyboard.Modifiers != ModifierKeys.None) return;
         e.Handled = true;
         if (!e.IsRepeat) ToggleSceneBankControls();
     }
 
     private void ToggleSceneBankControls()
     {
-        if (_sceneBank == null || _sceneBankIndex < 0 || _isShuttingDown) return;
+        if (_sceneBankControls != null)
+            _sceneBankControls.Close();
+        else
+            ShowSceneBankControls();
+    }
+
+    private void ShowSceneBankControls()
+    {
+        if (_sceneBank == null || _sceneBankIndex < 0 || _sceneBankTransition || _isShuttingDown) return;
         if (_sceneBankControls != null)
         {
-            _sceneBankControls.Close();
+            _sceneBankControls.Activate();
             return;
         }
 
-        var panel = new SceneBankControlsWindow(_sceneBank, _sceneBankIndex, index => TrySwitchBankScene(index), Close)
+        var panel = new SceneBankControlsWindow(_sceneBank, _sceneBankIndex,
+            index => TrySwitchBankScene(index), UnloadSceneBankAsync)
         {
             Owner = this,
-            Opacity = 0,
+            Opacity = Opacity,
             ShowActivated = ShowActivated
         };
         panel.PreviewKeyDown += SceneBankControls_OnPreviewKeyDown;
         panel.Closed += (_, _) => _sceneBankControls = null;
         _sceneBankControls = panel;
-
-        var output = GetSceneBankDisplay(MonitorFromWindow(_windowHandle, 2));
-        var operatorDisplay = GetSceneBankDisplays().FirstOrDefault(display => display.DeviceName != output?.DeviceName) ?? output;
         panel.Show();
-        if (operatorDisplay != null)
-        {
-            var workArea = operatorDisplay.WorkArea;
-            workArea.X += 24;
-            workArea.Y += 24;
-            PositionSceneBankWindow(new WindowInteropHelper(panel).Handle, workArea, resize: false);
-        }
-        panel.Opacity = Opacity;
     }
 
-    internal sealed record SceneBankDisplay(string DeviceName, Int32Rect Bounds, Int32Rect WorkArea, bool IsPrimary)
+    private void UpdateSceneBankCommands()
     {
-        public string Label => $"{DeviceName.Split('\\').Last()}  ·  {Bounds.Width} × {Bounds.Height}{(IsPrimary ? "  ·  Primary" : "")}";
+        bool active = _sceneBank != null && _sceneBankIndex >= 0;
+        ShowSceneBankControlsMenuItem.IsEnabled = active;
+        UnloadSceneBankMenuItem.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        OpenLayerEditorMenuItem.IsEnabled = !active;
+        ChromeSceneEditorButton.IsEnabled = !active;
+        SourcesMenu.IsEnabled = !active;
+        AudioSourceMenu.IsEnabled = !active;
     }
-
-    internal static IReadOnlyList<SceneBankDisplay> GetSceneBankDisplays()
-    {
-        var displays = new List<SceneBankDisplay>();
-        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (monitor, _, _, _) =>
-        {
-            if (GetSceneBankDisplay(monitor) is { } display) displays.Add(display);
-            return true;
-        }, IntPtr.Zero);
-        return displays.OrderByDescending(display => display.IsPrimary).ThenBy(display => display.DeviceName).ToArray();
-    }
-
-    private static SceneBankDisplay? GetSceneBankDisplay(IntPtr monitor)
-    {
-        var info = new MonitorInfoEx { cbSize = Marshal.SizeOf<MonitorInfoEx>() };
-        if (monitor == IntPtr.Zero || !GetMonitorInfoEx(monitor, ref info)) return null;
-
-        static Int32Rect ToRect(NativeRect rect) => new(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
-        return new SceneBankDisplay(info.szDevice, ToRect(info.rcMonitor), ToRect(info.rcWork), (info.dwFlags & 1) != 0);
-    }
-
-    private static bool PositionSceneBankWindow(IntPtr hwnd, Int32Rect area, bool resize)
-    {
-        const uint NoSize = 0x0001;
-        const uint NoZOrder = 0x0004;
-        const uint NoActivate = 0x0010;
-        if (hwnd != IntPtr.Zero && SetWindowPos(hwnd, IntPtr.Zero, area.X, area.Y, area.Width, area.Height,
-            NoZOrder | NoActivate | (resize ? 0 : NoSize))) return true;
-
-        Logger.Warn("Could not position a scene bank window on the requested display.");
-        return false;
-    }
-
-    private delegate bool MonitorEnumerationCallback(IntPtr monitor, IntPtr hdc, IntPtr bounds, IntPtr data);
-
-    [DllImport("user32.dll")]
-    private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumerationCallback callback, IntPtr data);
-
-    [DllImport("user32.dll")]
-    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
 }

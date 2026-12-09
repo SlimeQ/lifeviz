@@ -104,12 +104,16 @@
                     <MenuItem Header="Loading..."
                               IsEnabled="False" />
                 </MenuItem>
-                <MenuItem Header="Scene Editor..."
+                <MenuItem x:Name="OpenLayerEditorMenuItem" Header="Scene Editor..."
                           Click="OpenLayerEditor_Click" />
                 <MenuItem Header="Sync Crates to Media Library..."
                           Click="ImportRemoteCrates_Click" />
                 <MenuItem x:Name="OpenSceneBankMenuItem" Header="Scene Banks..."
                           Click="OpenSceneBank_Click" />
+                <MenuItem x:Name="ShowSceneBankControlsMenuItem" Header="Scene Controls..." InputGestureText="F2"
+                          IsEnabled="False" Click="ShowSceneBankControls_Click" />
+                <MenuItem x:Name="UnloadSceneBankMenuItem" Header="Unload Scene Bank"
+                          Visibility="Collapsed" Click="UnloadSceneBank_Click" />
                 <MenuItem Header="Audio Source"
                           x:Name="AudioSourceMenu"
                           SubmenuOpened="AudioSourceMenu_OnSubmenuOpened">

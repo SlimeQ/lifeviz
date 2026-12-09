@@ -26,7 +26,7 @@ public partial class App : Application
     public static bool CapturePresentedFramesForValidation { get; set; } = true;
 
     internal SceneBank? StartupSceneBank { get; init; }
-    internal SceneBankLaunchOptions SceneBankOptions { get; init; } = new();
+    internal bool ShowStartupSceneControls { get; init; }
 
     public App()
     {

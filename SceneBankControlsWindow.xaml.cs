@@ -7,13 +7,13 @@ namespace lifeviz;
 internal partial class SceneBankControlsWindow : Window
 {
     private readonly SceneBank _bank;
-    private readonly Action _endShow;
+    private readonly Func<Task> _unloadBank;
 
-    internal SceneBankControlsWindow(SceneBank bank, int liveIndex, Action<int> takeScene, Action endShow)
+    internal SceneBankControlsWindow(SceneBank bank, int liveIndex, Action<int> takeScene, Func<Task> unloadBank)
     {
         InitializeComponent();
         _bank = bank;
-        _endShow = endShow;
+        _unloadBank = unloadBank;
         for (int i = 0; i < bank.Scenes.Count; i++)
         {
             int index = i;
@@ -47,5 +47,5 @@ internal partial class SceneBankControlsWindow : Window
 
     private void HideControls_Click(object sender, RoutedEventArgs e) => Close();
 
-    private void EndShow_Click(object sender, RoutedEventArgs e) => _endShow();
+    private async void UnloadBank_Click(object sender, RoutedEventArgs e) => await _unloadBank();
 }

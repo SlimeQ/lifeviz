@@ -6,7 +6,6 @@ namespace lifeviz;
 internal sealed class SceneBank
 {
     internal const string LaunchOption = "--scene-bank";
-    internal const string DisplayOption = "--scene-bank-display";
     internal const string ControlsOption = "--scene-bank-controls";
 
     internal sealed record Scene(string Path, LayerEditorProjectSettings Settings, IReadOnlyList<LayerEditorSource> Sources)
@@ -14,8 +13,13 @@ internal sealed class SceneBank
         internal string Name => GetSceneName(Path);
     }
 
-    private SceneBank(IReadOnlyList<Scene> scenes) => Scenes = scenes;
+    private SceneBank(string manifestPath, IReadOnlyList<Scene> scenes)
+    {
+        ManifestPath = manifestPath;
+        Scenes = scenes;
+    }
 
+    internal string ManifestPath { get; }
     internal IReadOnlyList<Scene> Scenes { get; }
 
     internal static string GetSceneName(string path)
@@ -90,8 +94,6 @@ internal sealed class SceneBank
             }
         }
 
-        return new SceneBank(scenes);
+        return new SceneBank(Path.GetFullPath(path), scenes);
     }
 }
-
-internal sealed record SceneBankLaunchOptions(string? DisplayDevice = null, bool ShowControls = false);

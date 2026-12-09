@@ -93,7 +93,8 @@ public partial class MainWindow
         }));
     }
 
-    internal string SceneSaveStatus => _configLoadBlocked ? "Autosave paused: saved scene protected (changes kept in a recovery file)"
+    internal string SceneSaveStatus => _sceneBank != null ? "Scene bank active"
+        : _configLoadBlocked ? "Autosave paused: saved scene protected (changes kept in a recovery file)"
         : _configConflict ? "Autosave paused: another session changed the file (changes kept in a recovery file)"
         : _configWriteFailed ? "Autosave failed: retrying"
         : (_configSaveDirty || _pendingConfigJson != null || _inFlightConfigJson != null ? "Autosave pending" : "Autosave up to date")

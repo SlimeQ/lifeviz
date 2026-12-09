@@ -57,7 +57,7 @@ public partial class MainWindow
 
     private void PreserveAutomaticallyRemovedSources(List<CaptureSource> siblings, List<CaptureSource> removed)
     {
-        if (BackgroundBakeWorker.IsWorker || _isOfflineRendering) return;
+        if (_sceneBank != null || BackgroundBakeWorker.IsWorker || _isOfflineRendering) return;
         CaptureSource? parent = EnumerateSources(_sources).FirstOrDefault(source => ReferenceEquals(source.Children, siblings));
         if (parent == null && !ReferenceEquals(siblings, _sources)) return;
         var removing = new HashSet<CaptureSource>(removed);

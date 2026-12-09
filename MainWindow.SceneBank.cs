@@ -9,53 +9,194 @@ namespace lifeviz;
 
 public partial class MainWindow
 {
-    private readonly SceneBank? _sceneBank;
+    private sealed record SceneBankPreview(LayerEditorProjectSettings Settings, List<AppConfig.SourceConfig> Sources,
+        string? AudioDevice, bool MasterAudioEnabled, bool WasPaused, bool ConfigReady, bool EditorWasVisible);
+
+    private readonly bool _bankAtStartup;
+    private SceneBank? _sceneBank;
+    private SceneBankPreview? _previewBeforeBank;
     private DispatcherTimer? _sceneBankControllerTimer;
+    private Task _sceneBankAudioTask = Task.CompletedTask;
+    private bool _sceneBankTransition;
     private int _sceneBankIndex = -1;
 
     private bool StartSceneBank()
     {
         _showFps = false;
-        _sourceAudioMasterEnabled = false;
-        ApplyMasterVideoAudioState();
         ContextMenuService.SetIsEnabled(Root, false);
         Cursor = Cursors.None;
         ForceCursor = true;
-        var output = GetSceneBankDisplays().FirstOrDefault(display => string.Equals(display.DeviceName,
-            _sceneBankOptions.DisplayDevice, StringComparison.OrdinalIgnoreCase));
-        if (output == null && _sceneBankOptions.DisplayDevice != null)
-            Logger.Warn($"Scene bank display '{_sceneBankOptions.DisplayDevice}' is unavailable. Using the current display.");
-        output ??= GetSceneBankDisplay(MonitorFromWindow(_windowHandle, 2));
-        EnterFullscreen(applyConfig: true, sceneBankDisplay: output);
-
-        if (!TrySwitchBankScene(0)) return false;
-        UpdateFpsOverlay();
-        AttachRenderLoop();
-        PreviewKeyDown += SceneBankControls_OnPreviewKeyDown;
-        if (_sceneBankOptions.ShowControls) ToggleSceneBankControls();
-
-        if (!App.IsSmokeTestMode)
+        EnterFullscreen(applyConfig: true);
+        if (!TryLoadSceneBank(_sceneBank!, (Application.Current as App)?.ShowStartupSceneControls == true, out string? error))
         {
-            _ = StartSceneBankMicrophoneAsync();
-            if (_sceneBank!.Scenes.Count > 1)
+            Logger.Error(error ?? "Could not start the scene bank.");
+            return false;
+        }
+        UpdateFpsOverlay();
+        return true;
+    }
+
+    private bool TryLoadSceneBank(SceneBank bank, bool showControls, out string? error)
+    {
+        SceneBank? previousBank = _sceneBank;
+        bool firstBank = _sceneBankIndex < 0;
+        SceneBankPreview? preview = null;
+        if (firstBank && !_bankAtStartup)
+        {
+            FlushPendingConfigSave();
+            preview = new SceneBankPreview(GetProjectSettingsForEditor(), BuildSourceConfigsWithMissingInputs(),
+                _selectedAudioDeviceId, _sourceAudioMasterEnabled, _isPaused, _configReady,
+                _layerEditorWindow?.IsVisible == true);
+        }
+
+        bool previousMasterAudio = _sourceAudioMasterEnabled;
+        _sceneBank = bank;
+        _sourceAudioMasterEnabled = false;
+        ApplyMasterVideoAudioState();
+        if (!TryApplyBankScene(bank.Scenes[0], out error))
+        {
+            _sceneBank = previousBank;
+            _sourceAudioMasterEnabled = previousMasterAudio;
+            ApplyMasterVideoAudioState();
+            return false;
+        }
+
+        _previewBeforeBank ??= preview;
+        _configReady = false;
+        _missingSources.Clear();
+        _sceneBankIndex = 0;
+        _isPaused = false;
+        PauseMenuItem.Header = "Pause Simulation";
+        _layerEditorWindow?.Hide();
+        _sceneBankControls?.Close();
+        UpdateSceneBankCommands();
+        AttachRenderLoop();
+        StartSceneBankController();
+        if (firstBank && !App.IsSmokeTestMode)
+            _sceneBankAudioTask = StartSceneBankMicrophoneAsync();
+        if (showControls) ShowSceneBankControls();
+        LogLiveBankScene();
+        return true;
+    }
+
+    private async Task UnloadSceneBankAsync()
+    {
+        if (_sceneBank == null || _sceneBankTransition || _isShuttingDown) return;
+        if (_previewBeforeBank is not SceneBankPreview preview)
+        {
+            Close(); // A command-line bank has no previous authoring scene.
+            return;
+        }
+
+        _sceneBankTransition = true;
+        try
+        {
+            RestorePreviewScene(preview);
+            StopSceneBankController();
+            _sceneBankControls?.Close();
+            await _sceneBankAudioTask;
+            if (_isShuttingDown) return;
+
+            try { await RestorePreviewAudioAsync(preview.AudioDevice); }
+            catch (Exception ex)
             {
-                var controller = new SceneBankController();
-                _sceneBankControllerTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher)
-                {
-                    Interval = TimeSpan.FromMilliseconds(25)
-                };
-                _sceneBankControllerTimer.Tick += (_, _) => PollSceneBankController(controller);
-                _sceneBankControllerTimer.Start();
+                Logger.Error("Could not restore the prior audio input.", ex);
+                _selectedAudioDeviceId = null;
+            }
+            if (_isShuttingDown) return;
+
+            _sceneBank = null;
+            _sceneBankIndex = -1;
+            _previewBeforeBank = null;
+            _configReady = preview.ConfigReady && !_configLoadBlocked;
+            UpdateSceneBankCommands();
+            UpdateStreamAudioRelay();
+            if (preview.EditorWasVisible && _layerEditorWindow is { } editor)
+            {
+                editor.Show();
+                editor.RefreshFromSourcesIfLive();
             }
         }
-        return true;
+        catch (Exception ex) when (!App.IsRenderThreadFailure(ex))
+        {
+            Logger.Error("Could not restore the scene from before the bank.", ex);
+            if (!App.SuppressErrorDialogs && !_isShuttingDown)
+                MessageBox.Show(this, ex.Message, "LifeViz Scene Bank", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally { _sceneBankTransition = false; }
+    }
+
+    private void RestorePreviewScene(SceneBankPreview preview)
+    {
+        var outgoing = _sources.ToArray();
+        var previousSettings = GetProjectSettingsForEditor();
+        var incoming = new List<CaptureSource>();
+        _missingSources.Clear();
+        try
+        {
+            if (preview.Sources.Count > 0)
+                RestoreSourceList(preview.Sources, incoming, _windowCapture.EnumerateWindows(_windowHandle), EnumerateWebcams());
+            ApplyBankScene(preview.Settings, incoming);
+        }
+        catch (Exception ex) when (!App.IsRenderThreadFailure(ex))
+        {
+            _missingSources.Clear();
+            try { ApplyBankScene(previousSettings, outgoing); }
+            finally { DisposeBankSources(EnumerateSources(incoming), outgoing); }
+            throw;
+        }
+
+        DisposeBankSources(EnumerateSources(outgoing), incoming);
+        _sourceAudioMasterEnabled = preview.MasterAudioEnabled;
+        ApplyMasterVideoAudioState();
+        _isPaused = preview.WasPaused;
+        PauseMenuItem.Header = _isPaused ? "Resume Simulation" : "Pause Simulation";
+    }
+
+    private async Task RestorePreviewAudioAsync(string? device)
+    {
+        if (string.Equals(device, _selectedAudioDeviceId, StringComparison.OrdinalIgnoreCase)) return;
+        _selectedAudioDeviceId = device;
+        ApplyAudioInputGainForSelection();
+        if (IsVideoStackAudioSelection(device))
+        {
+            _audioBeatDetector.BeginExternalInput();
+            SetLiveVideoStackAnalysisEnabled(true);
+        }
+        else if (string.IsNullOrWhiteSpace(device))
+        {
+            _audioBeatDetector.Stop();
+        }
+        else
+        {
+            await Task.Run(() => _audioBeatDetector.InitializeAsync(device));
+        }
+    }
+
+    private void StartSceneBankController()
+    {
+        StopSceneBankController();
+        if (App.IsSmokeTestMode || _sceneBank!.Scenes.Count <= 1) return;
+
+        var controller = new SceneBankController();
+        _sceneBankControllerTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(25)
+        };
+        _sceneBankControllerTimer.Tick += (_, _) => PollSceneBankController(controller);
+        _sceneBankControllerTimer.Start();
     }
 
     private async Task StartSceneBankMicrophoneAsync()
     {
         try
         {
+            SetLiveVideoStackAnalysisEnabled(false);
             string? savedInput = _selectedAudioDeviceId;
+            UpdateStreamAudioRelay();
+            if (_audioBeatDetector.IsRunning && !string.IsNullOrWhiteSpace(savedInput) &&
+                !IsOutputAudioSelection(savedInput) && !IsVideoStackAudioSelection(savedInput)) return;
+
             string defaultInput = MediaDevice.GetDefaultAudioCaptureId(AudioDeviceRole.Default);
             if (string.IsNullOrWhiteSpace(savedInput) || IsOutputAudioSelection(savedInput) || IsVideoStackAudioSelection(savedInput))
                 savedInput = defaultInput;
@@ -64,6 +205,8 @@ public partial class MainWindow
             ApplyAudioInputGainForSelection();
             if (!string.IsNullOrWhiteSpace(savedInput))
                 await Task.Run(() => _audioBeatDetector.InitializeAsync(savedInput));
+            else
+                await Task.Run(_audioBeatDetector.Stop);
 
             if (_isShuttingDown || _audioBeatDetector.IsRunning) return;
             if (!string.IsNullOrWhiteSpace(defaultInput) && !string.Equals(savedInput, defaultInput, StringComparison.OrdinalIgnoreCase))
@@ -127,6 +270,8 @@ public partial class MainWindow
 
     private bool TrySwitchBankScene(int index)
     {
+        if (_sceneBankTransition) return false;
+
         if (index == _sceneBankIndex)
         {
             _sceneBankControls?.ShowLiveScene(index);
@@ -134,6 +279,26 @@ public partial class MainWindow
         }
 
         var scene = _sceneBank!.Scenes[index];
+        if (!TryApplyBankScene(scene, out string? error))
+        {
+            _sceneBankControls?.ShowSwitchError(scene.Name, error ?? "Scene could not be loaded.");
+            return false;
+        }
+
+        _sceneBankIndex = index;
+        _sceneBankControls?.ShowLiveScene(index);
+        LogLiveBankScene();
+        return true;
+    }
+
+    private void LogLiveBankScene()
+    {
+        var bank = _sceneBank!;
+        Logger.Info($"Scene bank live: {_sceneBankIndex + 1}/{bank.Scenes.Count} {Path.GetFileName(bank.Scenes[_sceneBankIndex].Path)}");
+    }
+
+    private bool TryApplyBankScene(SceneBank.Scene scene, out string? error)
+    {
         var stagedSources = new List<CaptureSource>();
         List<CaptureSource> incoming;
         try
@@ -152,7 +317,7 @@ public partial class MainWindow
         {
             DisposeBankSources(stagedSources, _sources);
             Logger.Error($"Could not prepare scene '{scene.Path}'.", ex);
-            _sceneBankControls?.ShowSwitchError(scene.Name, ex.Message);
+            error = ex.Message;
             return false;
         }
 
@@ -167,14 +332,12 @@ public partial class MainWindow
             Logger.Error($"Could not take scene '{scene.Path}' live.", ex);
             try { ApplyBankScene(previousSettings, outgoing); }
             finally { DisposeBankSources(stagedSources, outgoing); }
-            _sceneBankControls?.ShowSwitchError(scene.Name, ex.Message);
+            error = ex.Message;
             return false;
         }
 
-        _sceneBankIndex = index;
-        _sceneBankControls?.ShowLiveScene(index);
         DisposeBankSources(EnumerateSources(outgoing), incoming);
-        Logger.Info($"Scene bank live: {index + 1}/{_sceneBank.Scenes.Count} {Path.GetFileName(scene.Path)}");
+        error = null;
         return true;
     }
 
@@ -222,7 +385,7 @@ public partial class MainWindow
         outgoing.Type == incoming.Type && outgoing.Type switch
         {
             CaptureSource.SourceType.File => string.Equals(outgoing.FilePath, incoming.FilePath, StringComparison.OrdinalIgnoreCase),
-            CaptureSource.SourceType.Webcam => string.Equals(outgoing.WebcamId, incoming.WebcamId, StringComparison.OrdinalIgnoreCase),
+            CaptureSource.SourceType.Webcam => string.Equals(outgoing.ActiveWebcamId, incoming.ActiveWebcamId, StringComparison.OrdinalIgnoreCase),
             CaptureSource.SourceType.Window => outgoing.Window?.Handle == incoming.Window?.Handle,
             _ => false
         };

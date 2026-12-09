@@ -22,7 +22,7 @@ public partial class MainWindow
             return;
         }
 
-        string? relayDeviceId = _streamAudioRelayDeviceId;
+        string? relayDeviceId = _sceneBank == null ? _streamAudioRelayDeviceId : null;
         string? audioSelection = _selectedAudioDeviceId;
         _streamAudioRelayUpdate = _streamAudioRelayUpdate.ContinueWith(_ =>
         {
