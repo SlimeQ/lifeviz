@@ -73,25 +73,49 @@ internal static partial class SmokeTestRunner
             {
                 var primary = new MainWindow.SceneBankDisplay(@"\\.\DISPLAY1", new Int32Rect(0, 0, 1920, 1080), new Int32Rect(0, 0, 1920, 1040), true);
                 var projector = new MainWindow.SceneBankDisplay(@"\\.\DISPLAY2", new Int32Rect(1920, 0, 1920, 1080), new Int32Rect(1920, 0, 1920, 1040), false);
-                var setup = new SceneBankLaunchWindow(bankPath, bank.Scenes.Count, new[] { primary, projector }, primary.DeviceName);
-                RequireSceneCheck(setup.Options.DisplayDevice == primary.DeviceName, "Launch setup must default to the editor display.");
+                var setup = new SceneBankLaunchWindow(new[] { primary, projector }, primary.DeviceName)
+                {
+                    ShowActivated = false,
+                    Opacity = 0
+                };
+                RequireSceneCheck(!setup.StartWithControlsButton.IsEnabled && !setup.SaveBankButton.IsEnabled,
+                    "An empty new bank should wait for scene exports.");
+                string houseExport = Path.Combine(directory, "House scene.lifevizlayers.json");
+                string setExport = Path.Combine(directory, "Set one.lifevizlayers.json");
+                string brokenExport = Path.Combine(directory, "Missing media.lifevizlayers.json");
+                string builtBank = Path.Combine(directory, "Built in the editor.json");
+                setup.AddScenes(new[] { setExport, brokenExport, houseExport });
+                setup.SceneList.SelectedIndex = 2;
+                setup.MoveUpButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                setup.MoveUpButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                setup.SceneList.SelectedIndex = 2;
+                setup.RemoveButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                setup.SaveBank(builtBank);
+                RequireSceneCheck(SceneBank.ReadPaths(builtBank).SequenceEqual(new[] { houseExport, setExport }) &&
+                    File.ReadAllText(builtBank).Contains("\"House scene.lifevizlayers.json\"", StringComparison.Ordinal),
+                    "The builder must save the edited scene order with paths relative to the bank.");
+
+                setup.OpenBank(bankPath);
+                RequireSceneCheck(setup.SceneList.Items.Count == 3 && setup.BankPath == bankPath &&
+                    setup.BuildOptions(showControls: false).DisplayDevice == primary.DeviceName,
+                    "Open Bank must replace the list and preserve the default projection choice.");
                 setup.DisplayList.SelectedItem = projector;
-                setup.ShowControlsCheckBox.IsChecked = false;
-                var start = MainWindow.CreateSceneBankStartInfo(bankPath, setup.Options);
+                var start = MainWindow.CreateSceneBankStartInfo(bankPath, setup.BuildOptions(showControls: false));
                 string[] expectedArgs = { SceneBank.LaunchOption, bankPath, SceneBank.DisplayOption, projector.DeviceName };
                 RequireSceneCheck(start.ArgumentList.TakeLast(expectedArgs.Length).SequenceEqual(expectedArgs),
                     "The UI must pass the selected display and whole bank path as distinct arguments.");
-                setup.ShowControlsCheckBox.IsChecked = true;
-                RequireSceneCheck(MainWindow.CreateSceneBankStartInfo(bankPath, setup.Options).ArgumentList.Last() == SceneBank.ControlsOption,
-                    "The setup checkbox must opt the show into opening Scene Controls.");
-                setup.Close();
+                setup.Loaded += (_, _) => setup.Dispatcher.BeginInvoke(new Action(() =>
+                    setup.StartWithControlsButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent))));
+                RequireSceneCheck(setup.ShowDialog() == true &&
+                    MainWindow.CreateSceneBankStartInfo(bankPath, setup.Options).ArgumentList.Last() == SceneBank.ControlsOption,
+                    "Start with Scene Controls must launch the popout.");
 
                 var window = new MainWindow { ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
                 app.MainWindow = window;
                 window.Loaded += async (_, _) =>
                 {
                     await window.RunSceneBankChecksAsync();
-                    Console.WriteLine("Scene bank smoke passed: launch options, independent Scene Controls, fullscreen output, controller switching, staged failure, live presentation, simulation release, and continuous analysis state.");
+                    Console.WriteLine("Scene bank smoke passed: bank creation and editing, launch options, independent Scene Controls, fullscreen output, controller switching, staged failure, live presentation, simulation release, and continuous analysis state.");
                     app.Shutdown(0);
                 };
                 window.Show();

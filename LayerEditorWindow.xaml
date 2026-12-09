@@ -571,6 +571,8 @@
                 <Button x:Name="SaveLayersButton"
                         Content="Save..."
                         Click="SaveLayerConfig_Click" />
+                <Button Content="Scene Banks..." Click="OpenSceneBanks_Click"
+                        ToolTip="Build or open an ordered bank of scenes for a live show" />
                 <Button x:Name="ShareSceneButton"
                         Content="Share..."
                         ToolTip="Package this scene and every media file it uses into one .lifevizscene file to send to someone"

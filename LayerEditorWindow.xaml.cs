@@ -860,6 +860,9 @@ public partial class LayerEditorWindow : Window
         RefreshProjectSettingsState();
     }
 
+    private async void OpenSceneBanks_Click(object sender, RoutedEventArgs e)
+        => await _owner.OpenSceneBanksAsync(this);
+
     private void SaveLayerConfig_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new SaveFileDialog

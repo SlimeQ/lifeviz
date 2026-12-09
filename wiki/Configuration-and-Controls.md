@@ -2,20 +2,13 @@
 
 ## Live scene banks
 
-Export each visual using **Save...** in the Scene Editor. Create `bank.json` next to the exports and list the files in show order, starting with the default visual. A one-scene bank works for an entire show. Paths in the bank can be absolute or relative to `bank.json`. The scene exports still reference their own media files, so keep those files available at the saved paths.
+1. Export each visual using **Save…** in the Scene Editor.
+2. Click **Scene Banks…** in the Scene Editor or the main right-click menu. Use **Add Scenes…** to select the exports, or **Open Bank…** to load an existing `bank.json`.
+3. Use **Move Up**, **Move Down**, and **Remove** to arrange the set order. Put the generic Heavy House scene first to use it at startup and as the D-pad Down destination. A bank can also contain a single scene.
+4. Click **Save Bank…**. LifeViz writes the JSON with paths relative to the bank when possible. Keep the referenced scene exports and their media files available.
+5. Choose the **Projection display** and click **Start with Scene Controls** for the popout or **Start Fullscreen Only** to open with just the visuals. LifeViz prompts you to save any bank edits before starting.
 
-```json
-{
-  "scenes": [
-    "Heavy House.lifevizlayers.json",
-    "Kuma Kuma B2B Arekusa.lifevizlayers.json",
-    "NTP x MOS.lifevizlayers.json",
-    "TOK3N.lifevizlayers.json"
-  ]
-}
-```
-
-Use the actual filenames and confirmed set order. In regular LifeViz, right-click the visuals or click **…** in the title bar, then choose **Open Scene Bank…** and select `bank.json`. Choose a **Projection display**, leave **Open Scene Controls** checked if you want the popout, and click **Start Show**. The first scene opens fullscreen. The regular LifeViz window minimizes while the show runs when it is idle and comes back when you end the show.
+The regular LifeViz window minimizes while the show runs when it is idle and comes back when you end the show.
 
 In **Scene Controls**, click a scene name to take it live immediately. The current scene name updates for both clicks and controller switches. With Windows set to **Extend** across two displays, the popout opens on a different display from the fullscreen visuals. On one display it floats over the visuals until hidden. Click **Hide Controls** or press **F2** while LifeViz has focus. **F2** also reopens it. Click **End Show** in the popout or press **Alt+F4** with the fullscreen window focused to exit the show.
 

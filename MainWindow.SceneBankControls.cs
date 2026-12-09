@@ -5,7 +5,6 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
-using Microsoft.Win32;
 
 namespace lifeviz;
 
@@ -16,28 +15,20 @@ public partial class MainWindow
     private bool _resumePreviewAfterSceneBank;
 
     private async void OpenSceneBank_Click(object sender, RoutedEventArgs e)
+        => await OpenSceneBanksAsync(_rootContextMenuDialogOwner ?? this);
+
+    internal async Task OpenSceneBanksAsync(Window owner)
     {
         if (_sceneBank != null || !OpenSceneBankMenuItem.IsEnabled) return;
-
-        var picker = new OpenFileDialog
-        {
-            Title = "Open Scene Bank",
-            Filter = "Scene bank JSON (*.json)|*.json",
-            CheckFileExists = true
-        };
-        if (picker.ShowDialog(this) != true) return;
-        string bankPath = picker.FileName;
 
         OpenSceneBankMenuItem.IsEnabled = false;
         WindowState? previewState = null;
         try
         {
-            var bank = await Task.Run(() => SceneBank.Load(bankPath));
-            if (_isShuttingDown) return;
-
-            var setup = new SceneBankLaunchWindow(bankPath, bank.Scenes.Count, GetSceneBankDisplays(),
-                GetSceneBankDisplay(MonitorFromWindow(_windowHandle, 2))?.DeviceName) { Owner = this };
-            if (setup.ShowDialog() != true) return;
+            IntPtr ownerHandle = new WindowInteropHelper(owner).Handle;
+            var setup = new SceneBankLaunchWindow(GetSceneBankDisplays(),
+                GetSceneBankDisplay(MonitorFromWindow(ownerHandle, 2))?.DeviceName) { Owner = owner };
+            if (setup.ShowDialog() != true || setup.BankPath is not string bankPath) return;
 
             FlushPendingConfigSave();
             using var show = Process.Start(CreateSceneBankStartInfo(bankPath, setup.Options))

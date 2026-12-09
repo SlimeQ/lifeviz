@@ -1,6 +1,6 @@
 # LifeViz
 
-**Live scene banks** open from **Open Scene Bank…** in the main context menu. Choose the projection display and optionally open **Scene Controls** to take named scenes live with a click. Press **F2** to show or hide the separate controls window. The first scene opens fullscreen and the microphone stays active across switches. The Xbox D-pad still cycles with Left/Right and returns to the first scene with Down. Command-line launches use `lifeviz.exe --scene-bank "C:\Shows\Heavy House\bank.json"`. See [Live scene bank setup](wiki/Configuration-and-Controls.md#live-scene-banks).
+Open **Scene Banks…** from the Scene Editor or the main context menu to create, reorder, or open a live scene bank. Pick the projection display and click **Start with Scene Controls** to switch scenes by name from a separate popout. **F2** shows or hides the controls. The first scene opens fullscreen and the microphone stays active across switches. The Xbox D-pad and `--scene-bank` command-line launch are also available. See [Live scene bank setup](wiki/Configuration-and-Controls.md#live-scene-banks).
 
 **Sync Crates to Media Library…** pulls hosted ZIPs into a shared local folder. Re-pull to refresh clips at the same paths across scenes; reopen scenes to pick up the new files. See [Syncing remote crates](wiki/Importing-Remote-Crates.md).
 

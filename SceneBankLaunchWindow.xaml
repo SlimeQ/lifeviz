@@ -2,20 +2,77 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:ClassModifier="internal"
-        Title="Open Scene Bank" Width="420" SizeToContent="Height"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize"
+        Title="Scene Banks" Width="590" Height="484" MinWidth="540" MinHeight="428"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="#171717" Foreground="#F2F2F2" FontSize="14">
-    <StackPanel Margin="22">
-        <TextBlock x:Name="BankNameText" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
-        <TextBlock x:Name="SceneCountText" Margin="0,3,0,18" Foreground="#BDBDBD" />
-        <Label Content="_Projection display" Target="{Binding ElementName=DisplayList}" Padding="0,0,0,5" Foreground="#F2F2F2" />
-        <ComboBox x:Name="DisplayList" MinHeight="32" DisplayMemberPath="Label" />
-        <CheckBox x:Name="ShowControlsCheckBox" Content="Open _Scene Controls" IsChecked="True"
-                  Foreground="#F2F2F2" Margin="0,16,0,0" />
-        <TextBlock x:Name="ControlsLocationText" Margin="0,6,0,0" Foreground="#BDBDBD" TextWrapping="Wrap" />
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-            <Button Content="Cancel" IsCancel="True" Padding="14,6" Margin="0,0,8,0" />
-            <Button Content="Start Show" IsDefault="True" Click="StartShow_Click" Padding="14,6" />
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="11,5" />
+            <Setter Property="MinHeight" Value="30" />
+        </Style>
+    </Window.Resources>
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <DockPanel Margin="0,0,0,14">
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                <Button x:Name="NewBankButton" Content="New Bank" Click="NewBank_Click" Margin="0,0,6,0" />
+                <Button Content="Open Bank..." Click="OpenBank_Click" Margin="0,0,6,0" />
+                <Button x:Name="SaveBankButton" Content="Save Bank..." Click="SaveBank_Click" />
+            </StackPanel>
+            <TextBlock x:Name="BankNameText" FontSize="19" FontWeight="SemiBold"
+                       VerticalAlignment="Center" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+
+        <DockPanel Grid.Row="1" Margin="0,0,0,7">
+            <Button DockPanel.Dock="Right" Content="Add Scenes..." Click="AddScenes_Click" />
+            <TextBlock Foreground="#CECECE" Text="The first scene goes live at launch."
+                       VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
+        </DockPanel>
+
+        <DockPanel Grid.Row="2">
+            <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
+                <Button x:Name="MoveUpButton" Content="Move Up" Click="MoveUp_Click" Margin="0,0,0,6" />
+                <Button x:Name="MoveDownButton" Content="Move Down" Click="MoveDown_Click" Margin="0,0,0,6" />
+                <Button x:Name="RemoveButton" Content="Remove" Click="RemoveScene_Click" />
+            </StackPanel>
+            <Grid>
+                <ListBox x:Name="SceneList" AutomationProperties.Name="Scene order"
+                         Background="#232323" Foreground="#F2F2F2" BorderBrush="#494949"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Padding="5" Text="{Binding Name}" ToolTip="{Binding Path}"
+                                       TextTrimming="CharacterEllipsis" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock x:Name="EmptyText" Text="Add scene files saved from the Scene Editor."
+                           Margin="12" Foreground="#BDBDBD" TextWrapping="Wrap" IsHitTestVisible="False" />
+            </Grid>
+        </DockPanel>
+
+        <StackPanel Grid.Row="3" Margin="0,12,0,0">
+            <TextBlock x:Name="ErrorText" TextWrapping="Wrap" Foreground="#FFBAA9"
+                       AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="0,0,0,7" />
+            <DockPanel LastChildFill="False">
+                <Label Content="_Projection display" Target="{Binding ElementName=DisplayList}"
+                       Foreground="#F2F2F2" Padding="0,0,12,0" VerticalAlignment="Center" />
+                <ComboBox x:Name="DisplayList" Width="244" MinHeight="30" DisplayMemberPath="Label" />
+            </DockPanel>
+            <TextBlock x:Name="ControlsLocationText" Foreground="#BDBDBD" TextWrapping="Wrap" Margin="0,6,0,0" />
         </StackPanel>
-    </StackPanel>
+
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button x:Name="StartFullscreenButton" Content="Start Fullscreen Only" Click="StartFullscreen_Click" Margin="0,0,8,0" />
+            <Button x:Name="StartWithControlsButton" Content="Start with Scene Controls"
+                    IsDefault="True" Click="StartWithControls_Click" FontWeight="SemiBold" />
+        </StackPanel>
+    </Grid>
 </Window>

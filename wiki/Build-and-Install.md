@@ -8,7 +8,7 @@ After `dotnet build -c Release`, run the scene-bank smoke test:
 dotnet .\bin\Release\net9.0-windows\lifeviz.dll --smoke-test scene-bank
 ```
 
-This exercises manifest loading, launch options, fullscreen output, scene button clicks, panel synchronization with simulated D-pad input, failed scene preparation, resource cleanup, and continuous audio analysis. To rehearse with the actual files and hardware, choose **Open Scene Bank…**, select the projector, and confirm Scene Controls appears on the operator display. Try every scene and the return to the first scene, then check microphone reactivity throughout the expected show length. See [Live scene bank setup](Configuration-and-Controls.md#live-scene-banks).
+This exercises creating and saving a bank from ordered scene exports, reopening it, launching with Scene Controls, fullscreen output, scene button clicks, panel synchronization with simulated D-pad input, failed scene preparation, resource cleanup, and continuous audio analysis. To rehearse with the actual files and hardware, open **Scene Banks…**, choose the projector, and click **Start with Scene Controls**. Confirm the popout appears on the operator display. Try every scene and the return to the first scene, then check microphone reactivity throughout the expected show length. See [Live scene bank setup](Configuration-and-Controls.md#live-scene-banks).
 
 Update prompts launched through the Scene Editor's App Controls are owned by the editor and appear on its monitor. Main-window update prompts stay with the main window; later prompts fall back there if the initiating editor closes.
 
