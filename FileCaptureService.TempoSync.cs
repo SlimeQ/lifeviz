@@ -238,7 +238,7 @@ internal sealed partial class FileCaptureService
     }
 
     /// <summary>True when an ordinary (real-time) session exists for <paramref name="path"/>.</summary>
-    internal bool HasSession(string path) => FindSession(path) != null;
+    internal bool HasSession(string path, Guid? layerId = null) => FindSession(path, layerId) != null;
 
     private void ApplySettingsToTempoLayers()
     {

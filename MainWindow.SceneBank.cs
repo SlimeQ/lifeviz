@@ -394,7 +394,8 @@ public partial class MainWindow
     private static bool SharesBankInput(CaptureSource outgoing, CaptureSource incoming) =>
         outgoing.Type == incoming.Type && outgoing.Type switch
         {
-            CaptureSource.SourceType.File => string.Equals(outgoing.FilePath, incoming.FilePath, StringComparison.OrdinalIgnoreCase),
+            CaptureSource.SourceType.File => outgoing.FileSessionOwner == incoming.FileSessionOwner &&
+                string.Equals(outgoing.FilePath, incoming.FilePath, StringComparison.OrdinalIgnoreCase),
             CaptureSource.SourceType.Webcam => string.Equals(outgoing.ActiveWebcamId, incoming.ActiveWebcamId, StringComparison.OrdinalIgnoreCase),
             CaptureSource.SourceType.Window => outgoing.Window?.Handle == incoming.Window?.Handle,
             _ => false

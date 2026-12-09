@@ -177,6 +177,7 @@ internal sealed class LayerConfigFile
             ProjectM = source.ProjectM.Clone(),
             Enabled = source.Enabled,
             SwitchChildren = source.SwitchChildren,
+            IndependentFilePlayback = source.IndependentFilePlayback,
             WindowTitle = source.WindowTitle,
             WebcamId = source.WebcamId,
             FilePath = DefaultScene.PortableMediaPath(source.FilePath),
@@ -311,7 +312,24 @@ internal sealed class LayerConfigFile
         return config;
     }
 
-    private static LayerEditorSource ToEditorSource(LayerConfigSource config, LayerEditorSource? parent)
+    internal static LayerEditorSource DuplicateLayer(LayerEditorSource source)
+    {
+        var copy = ToEditorSource(FromEditorSource(source), source.Parent, duplicate: true);
+        CopyEditorContext(source, copy);
+        if (copy.IsGroup || copy.IsSimulationGroup)
+            copy.DisplayName = $"{source.TreeLabel} Copy";
+        return copy;
+
+        static void CopyEditorContext(LayerEditorSource original, LayerEditorSource duplicate)
+        {
+            duplicate.WindowHandle = original.WindowHandle;
+            duplicate.IsExpanded = original.IsExpanded;
+            for (int index = 0; index < original.Children.Count; index++)
+                CopyEditorContext(original.Children[index], duplicate.Children[index]);
+        }
+    }
+
+    private static LayerEditorSource ToEditorSource(LayerConfigSource config, LayerEditorSource? parent, bool duplicate = false)
     {
         var kind = ResolveKind(config);
         var model = new LayerEditorSource
@@ -320,6 +338,8 @@ internal sealed class LayerConfigFile
             Kind = kind,
             Enabled = config.Enabled,
             SwitchChildren = kind == LayerEditorSourceKind.Group && config.SwitchChildren,
+            IndependentFilePlayback = config.IndependentFilePlayback ||
+                (duplicate && kind is (LayerEditorSourceKind.File or LayerEditorSourceKind.Youtube)),
             DisplayName = config.DisplayName ?? string.Empty,
             WindowTitle = config.WindowTitle,
             WebcamId = config.WebcamId,
@@ -413,15 +433,24 @@ internal sealed class LayerConfigFile
 
         foreach (var child in config.Children)
         {
-            model.Children.Add(ToEditorSource(child, model));
+            model.Children.Add(ToEditorSource(child, model, duplicate));
         }
 
-        foreach (var simulationLayer in FlattenSimulationLayers(config.SimulationLayers))
+        var simulationLayers = duplicate ? config.SimulationLayers : FlattenSimulationLayers(config.SimulationLayers);
+        foreach (var simulationLayer in simulationLayers)
         {
+            if (duplicate) RegenerateSimulationIds(simulationLayer);
             model.SimulationLayers.Add(ToEditorSimulationLayer(simulationLayer, null));
         }
 
         return model;
+
+        static void RegenerateSimulationIds(LayerConfigSimulationLayer layer)
+        {
+            layer.Id = Guid.NewGuid();
+            foreach (var mapping in layer.ReactiveMappings) mapping.Id = Guid.NewGuid();
+            foreach (var child in layer.Children) RegenerateSimulationIds(child);
+        }
     }
 
     private static LayerEditorSimulationLayer ToEditorSimulationLayer(LayerConfigSimulationLayer layer, LayerEditorSimulationLayer? parent)
@@ -714,6 +743,7 @@ internal sealed class LayerConfigSource
     public string? Type { get; set; }
     public bool Enabled { get; set; } = true;
     public bool SwitchChildren { get; set; }
+    public bool IndependentFilePlayback { get; set; }
     public string? WindowTitle { get; set; }
     public string? WebcamId { get; set; }
     public string? FilePath { get; set; }

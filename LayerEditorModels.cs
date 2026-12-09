@@ -992,6 +992,8 @@ internal sealed class LayerEditorSource : LayerEditorNotify
         }
     }
 
+    public bool IndependentFilePlayback { get; set; }
+
     public bool SwitchChildren
     {
         get => _switchChildren;

@@ -147,6 +147,80 @@ public partial class MainWindow
 
             CheckCrateFollowing(video, other);
             CheckLayerSwitcher(video, other);
+            CheckLayerDuplication(direct, video, other);
+        }
+
+        void CheckLayerDuplication(CaptureSource direct, string video, string alternate)
+        {
+            var parent = CaptureSource.CreateGroup("Sets");
+            parent.SwitchChildren = true;
+            var set = CaptureSource.CreateGroup("DJ One");
+            var original = CaptureSource.CreateAutoClip(
+                new FileCaptureService.AutoClipSession([video], 2, 6, 0, 3), 2, 6, 0, 3);
+            original.Opacity = 0.63;
+            original.AutoClipFadeSeconds = 0.9;
+            original.AutoClipPlayInOrder = true;
+            var animation = new LayerAnimation { Type = AnimationType.Rotate, StartAngleDegrees = 27 };
+            original.Animations.Add(animation);
+            set.Children.Add(original);
+            parent.Children.Add(set);
+            _sources.Add(parent);
+            ApplySourceDecodeActivation();
+
+            var editor = new LayerEditorWindow(this);
+            try
+            {
+                var selected = editor.DuplicateLayerForSmoke(set.Id, liveMode: true);
+                Require(parent.Children.Count == 2 && selected.Id == parent.Children[1].Id &&
+                    selected.DisplayName == "DJ One Copy" && ReferenceEquals(parent.SelectedSwitchChild, set),
+                    "Live duplication did not insert and select the copy beside the original.");
+                var copy = parent.Children[1].Children.Single();
+                Require(copy.Id != original.Id && !ReferenceEquals(copy.AutoClip, original.AutoClip) &&
+                    copy.FilePaths.SequenceEqual(original.FilePaths) && copy.Opacity == original.Opacity &&
+                    copy.AutoClipFadeSeconds == original.AutoClipFadeSeconds && copy.AutoClipPlayInOrder &&
+                    copy.Animations.Single().Id != animation.Id && copy.Animations.Single().StartAngleDegrees == 27,
+                    "The nested copy lost AutoClip settings or shared playback/animation identity.");
+
+                UpdateAutoClipFromEditor(copy.Id, [alternate], 3, 7, 1, 3, []);
+                Require(copy.AutoClip!.Paths.SequenceEqual([alternate]) && original.AutoClip!.Paths.SequenceEqual([video]),
+                    "Editing the duplicate playlist changed the original.");
+
+                var draft = editor.DuplicateLayerForSmoke(set.Id, liveMode: false);
+                Require(draft.Id != set.Id && parent.Children.Count == 2 && FindSourceById(draft.Id) == null,
+                    "Draft duplication changed the live scene before Apply.");
+                var appliedId = editor.ApplyLayerDuplicateForSmoke();
+                Require(parent.Children.Count == 3 && appliedId == parent.Children[1].Id &&
+                    ReferenceEquals(parent.Children[0], set) &&
+                    parent.Children[1].Children.Single().FilePaths.SequenceEqual([video]) &&
+                    ReferenceEquals(parent.Children[2].Children.Single(), copy),
+                    "Draft Apply did not add the copy without rebuilding the original.");
+
+                var directCopyModel = LayerConfigFile.DuplicateLayer(BuildLayerEditorSources([direct], null).Single());
+                Require(TryDuplicateLayerFromEditor(direct.Id, directCopyModel, out Guid directCopyId, out var error),
+                    error ?? "Could not duplicate the direct video.");
+                var directCopy = FindSourceById(directCopyId)!;
+                Require(directCopy.IndependentFilePlayback && directCopy.FilePath == direct.FilePath,
+                    "The direct copy lost its file reference or playback isolation.");
+                CheckClip("copied direct clip", () => CaptureFileLayerFrame(directCopy, 64, 64, false), blue: true);
+                Require(SetSourceVideoPlaybackPaused(directCopy, true) &&
+                    TryGetSourceVideoPlaybackState(direct, out var originalState) && !originalState.IsPaused &&
+                    TryGetSourceVideoPlaybackState(directCopy, out var copyState) && copyState.IsPaused,
+                    "Pausing the duplicate paused the original video.");
+                var directConfig = LayerConfigFile.FromEditorSources(BuildLayerEditorSources([directCopy], null), [],
+                    GetProjectSettingsForEditor());
+                Require(LayerConfigFile.Parse(JsonSerializer.Serialize(directConfig)).ToEditorSources()
+                    .Any(source => source.FilePath == video && source.IndependentFilePlayback),
+                    "Scene save lost the copied file's own playback.");
+                RemoveSource(directCopy);
+                Require(_fileCapture.HasSession(video) && !_fileCapture.HasSession(video, directCopyId),
+                    "Removing the duplicate changed or leaked a playback session.");
+            }
+            finally
+            {
+                editor.Close();
+                _sources.Remove(parent);
+                CleanupSource(parent);
+            }
         }
 
         void CheckLayerSwitcher(string blueVideo, string redVideo)

@@ -55,9 +55,10 @@ public partial class MainWindow
             return true;
         }
 
-        // Direct file layers share sessions by path. Keep the existing one-layer-per-file
-        // rule so replacing a layer cannot change another layer's transport or audio.
-        if (FindSource(s => s.Id != source.Id && s.Type == CaptureSource.SourceType.File &&
+        // Ordinary file layers share sessions by path. An isolated duplicate can
+        // use an already referenced file without changing another layer's transport.
+        if (source.FileSessionOwner == null && FindSource(s => s.Id != source.Id && s.Type == CaptureSource.SourceType.File &&
+            s.FileSessionOwner == null &&
             string.Equals(s.FilePath, fullPath, StringComparison.OrdinalIgnoreCase)) != null)
         {
             error = "That file is already used by another file layer. Choose a different file.";
@@ -65,7 +66,7 @@ public partial class MainWindow
         }
 
         // Open first: a missing or unsupported replacement must leave the old layer intact.
-        if (!_fileCapture.TryGetOrAdd(fullPath, out var info, out error))
+        if (!_fileCapture.TryGetOrAdd(fullPath, out var info, out error, source.FileSessionOwner))
         {
             return false;
         }
@@ -74,9 +75,10 @@ public partial class MainWindow
         source.ReplaceFile(info);
         if (oldPath != null && FindSource(s => s.Id != source.Id &&
             s.Type == CaptureSource.SourceType.File &&
+            s.FileSessionOwner == source.FileSessionOwner &&
             string.Equals(s.FilePath, oldPath, StringComparison.OrdinalIgnoreCase)) == null)
         {
-            _fileCapture.Remove(oldPath);
+            _fileCapture.Remove(oldPath, source.FileSessionOwner);
         }
         return true;
     }

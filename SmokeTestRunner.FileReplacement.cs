@@ -20,7 +20,7 @@ internal static partial class SmokeTestRunner
             {
                 window = new MainWindow();
                 window.RunFileReplacementChecks(directory);
-                Console.WriteLine("File replacement smoke passed: live replacement, nested identity/settings, new pixels/dimensions, failed loads, draft apply, persistence, live crate refresh, persisted AutoClip crate options, and live layer switching.");
+                Console.WriteLine("File replacement smoke passed: live replacement, nested identity/settings, new pixels/dimensions, failed loads, draft apply, persistence, live crate refresh, persisted AutoClip crate options, live layer switching, and independent live/draft layer duplication.");
             }
             catch (Exception ex) { failure = ex; Console.WriteLine(ex); }
             finally

@@ -1,5 +1,11 @@
 # Configuration & Controls
 
+## Duplicate a layer
+
+Select a layer in the Scene Tree and click **Duplicate Layer** below it, or press **Ctrl+D** with the tree focused. The editor inserts and selects the copy directly below the original at the same level. Duplicating a group copies its children, so you can copy a whole DJ set and then edit the copy's AutoClip playlist.
+
+The copy keeps the authored settings, including animations, timing, and playlist entries. Media files are shared on disk, and copied video layers have their own playback. In Live Mode the layer is added immediately. In Draft Mode it joins the live scene when you click **Apply**.
+
 ## Live layer switching
 
 Put each DJ's AutoClip under one **Layer Group** in the Scene Editor. A child can also be a named group with several layers. Leave shared visuals outside the group and enable **Layer Switcher (show one child at a time)** on the parent. In Draft Mode, click **Apply** before going live. Save the scene to keep the switcher setup.

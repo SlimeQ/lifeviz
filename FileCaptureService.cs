@@ -731,7 +731,7 @@ internal sealed partial class FileCaptureService : IDisposable
         }
     }
 
-    public bool TryGetOrAdd(string path, out FileSourceInfo info, out string? error)
+    public bool TryGetOrAdd(string path, out FileSourceInfo info, out string? error, Guid? layerId = null)
     {
         path = DefaultScene.ResolveMediaPath(path);
         info = default;
@@ -748,7 +748,7 @@ internal sealed partial class FileCaptureService : IDisposable
             string url = path.Substring(8);
             try
             {
-                var task = TryCreateYoutubeSource(url);
+                var task = TryCreateYoutubeSource(url, layerId);
                 task.Wait();
                 var result = task.Result;
                 if (result.success)
@@ -783,9 +783,10 @@ internal sealed partial class FileCaptureService : IDisposable
             return false;
         }
 
+        string key = SessionKey(fullPath, layerId);
         lock (_lock)
         {
-            if (_sessions.TryGetValue(fullPath, out var existing))
+            if (_sessions.TryGetValue(key, out var existing))
             {
                 info = existing.GetInfo();
                 return true;
@@ -801,8 +802,17 @@ internal sealed partial class FileCaptureService : IDisposable
             info = session.GetInfo();
             lock (_lock)
             {
-                _sessions[fullPath] = session;
+                if (_sessions.TryGetValue(key, out var existing))
+                {
+                    info = existing.GetInfo();
+                }
+                else
+                {
+                    _sessions[key] = session;
+                    return true;
+                }
             }
+            session.Dispose();
             return true;
         }
         catch (Exception ex)
@@ -813,7 +823,7 @@ internal sealed partial class FileCaptureService : IDisposable
         }
     }
 
-    public async Task<(bool success, FileSourceInfo info, string? error)> TryCreateYoutubeSource(string url)
+    public async Task<(bool success, FileSourceInfo info, string? error)> TryCreateYoutubeSource(string url, Guid? layerId = null)
     {
         try
         {
@@ -822,7 +832,8 @@ internal sealed partial class FileCaptureService : IDisposable
             string id = video.Id;
             
             // Unique key for session cache
-            string key = $"youtube:{id}";
+            string sourcePath = $"youtube:{id}";
+            string key = SessionKey(sourcePath, layerId);
 
             lock (_lock)
             {
@@ -853,7 +864,7 @@ internal sealed partial class FileCaptureService : IDisposable
             // Pre-flight check (optional, but ensures we can actually get the URL)
             // Actually, we'll let the session handle it so it retries on restart.
             
-            var session = new VideoSession(key, title, loopPlayback: true, resolver);
+            var session = new VideoSession(sourcePath, title, loopPlayback: true, resolver);
             ApplyMasterAudioSettingsToSession(session);
             ApplyLiveAudioAnalysisSettingsToSession(session);
             ApplyPerformanceSettingsToSession(session);
@@ -1010,282 +1021,68 @@ internal sealed partial class FileCaptureService : IDisposable
         return true;
     }
 
-    public bool RestartVideo(string path)
+    public bool RestartVideo(string path, Guid? layerId = null)
     {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return false;
-        }
-
-        // Check if it's a YouTube key
-        if (path.StartsWith("youtube:"))
-        {
-            FileSession? session;
-            lock (_lock)
-            {
-                _sessions.TryGetValue(path, out session);
-            }
-            if (session is VideoSession video)
-            {
-                video.RestartPlayback();
-                return true;
-            }
-            return false;
-        }
-
-        if (!TryNormalizePath(path, out var fullPath))
-        {
-            return false;
-        }
-
-        FileSession? fsSession;
-        lock (_lock)
-        {
-            _sessions.TryGetValue(fullPath, out fsSession);
-        }
-
-        if (fsSession is VideoSession vid)
-        {
-            vid.RestartPlayback();
-            return true;
-        }
-
-        return false;
+        if (FindSession(path, layerId) is not VideoSession session) return false;
+        session.RestartPlayback();
+        return true;
     }
 
-    public bool SetVideoPaused(string path, bool paused)
+    public bool SetVideoPaused(string path, bool paused, Guid? layerId = null)
     {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return false;
-        }
-
-        if (TryResolveVideoSession(path, out var session))
-        {
-            session.SetPlaybackPaused(paused);
-            return true;
-        }
-
-        return false;
+        if (GetOrLoadSession(path, layerId) is not VideoSession session) return false;
+        session.SetPlaybackPaused(paused);
+        return true;
     }
 
-    public bool SeekVideo(string path, double normalizedPosition)
+    public bool SeekVideo(string path, double normalizedPosition, Guid? layerId = null)
     {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return false;
-        }
-
-        if (TryResolveVideoSession(path, out var session))
-        {
-            session.SeekNormalized(normalizedPosition);
-            return true;
-        }
-
-        return false;
+        if (GetOrLoadSession(path, layerId) is not VideoSession session) return false;
+        session.SeekNormalized(normalizedPosition);
+        return true;
     }
 
-    public bool TryGetVideoPlaybackState(string path, out VideoPlaybackState playbackState)
+    public bool TryGetVideoPlaybackState(string path, out VideoPlaybackState playbackState, Guid? layerId = null)
     {
         playbackState = default;
-
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return false;
-        }
-
-        if (TryResolveVideoSession(path, out var session))
-        {
-            return session.TryGetPlaybackState(out playbackState);
-        }
-
-        return false;
+        return GetOrLoadSession(path, layerId) is VideoSession session &&
+               session.TryGetPlaybackState(out playbackState);
     }
 
-    public bool MixOfflineVideoAudioFrame(string path, Span<float> destination)
+    public bool MixOfflineVideoAudioFrame(string path, Span<float> destination, Guid? layerId = null) =>
+        GetOrLoadSession(path, layerId) is VideoSession session && session.MixOfflineAudioFrame(destination);
+
+    public int MixLiveVideoAudioSamples(string path, Span<float> destination, Guid? layerId = null) =>
+        GetOrLoadSession(path, layerId) is VideoSession session ? session.MixLiveAudioSamples(destination) : 0;
+
+    public bool SetVideoAudioEnabled(string path, bool enabled, Guid? layerId = null)
     {
-        return !string.IsNullOrWhiteSpace(path) &&
-               TryResolveVideoSession(path, out var session) &&
-               session.MixOfflineAudioFrame(destination);
+        if (GetOrLoadSession(path, layerId) is not VideoSession session) return false;
+        session.SetAudioEnabled(enabled);
+        return true;
     }
 
-    public int MixLiveVideoAudioSamples(string path, Span<float> destination)
+    public bool SetVideoAudioVolume(string path, double volume, Guid? layerId = null)
     {
-        return !string.IsNullOrWhiteSpace(path) &&
-               TryResolveVideoSession(path, out var session)
-            ? session.MixLiveAudioSamples(destination)
-            : 0;
+        if (GetOrLoadSession(path, layerId) is not VideoSession session) return false;
+        session.SetAudioVolume(Math.Clamp(volume, 0, 1));
+        return true;
     }
 
-    private bool TryResolveVideoSession(string path, out VideoSession session)
+    public FileCaptureFrame? CaptureFrame(string path, int targetWidth, int targetHeight, FitMode fitMode,
+        bool includeSource = false, Guid? layerId = null)
     {
-        session = null!;
-        FileSession? fileSession = null;
-        lock (_lock)
-        {
-            if (!_sessions.TryGetValue(path, out fileSession))
-            {
-                if (!path.StartsWith("youtube:", StringComparison.OrdinalIgnoreCase) &&
-                    TryNormalizePath(path, out var fullPath))
-                {
-                    _sessions.TryGetValue(fullPath, out fileSession);
-                }
-            }
-        }
-
-        if (fileSession is VideoSession directSession)
-        {
-            session = directSession;
-            return true;
-        }
-
-        if (!path.StartsWith("youtube:", StringComparison.OrdinalIgnoreCase) &&
-            TryNormalizePath(path, out var normalizedPath) &&
-            TryGetOrAdd(normalizedPath, out _, out _))
-        {
-            lock (_lock)
-            {
-                _sessions.TryGetValue(normalizedPath, out fileSession);
-            }
-
-            if (fileSession is VideoSession recoveredSession)
-            {
-                session = recoveredSession;
-                return true;
-            }
-        }
-
-        return false;
+        if (targetWidth <= 0 || targetHeight <= 0) return null;
+        return GetOrLoadSession(path, layerId)?.CaptureFrame(targetWidth, targetHeight, fitMode, includeSource);
     }
 
-    public bool SetVideoAudioEnabled(string path, bool enabled)
+    private FileSession? GetOrLoadSession(string path, Guid? layerId)
     {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return false;
-        }
-
-        FileSession? session = null;
-        lock (_lock)
-        {
-            if (!_sessions.TryGetValue(path, out session))
-            {
-                if (!path.StartsWith("youtube:", StringComparison.OrdinalIgnoreCase) &&
-                    TryNormalizePath(path, out var fullPath))
-                {
-                    _sessions.TryGetValue(fullPath, out session);
-                }
-            }
-        }
-
-        if (session is VideoSession videoSession)
-        {
-            videoSession.SetAudioEnabled(enabled);
-            return true;
-        }
-
-        if (!path.StartsWith("youtube:", StringComparison.OrdinalIgnoreCase) &&
-            TryNormalizePath(path, out var normalizedPath) &&
-            TryGetOrAdd(normalizedPath, out _, out _))
-        {
-            lock (_lock)
-            {
-                _sessions.TryGetValue(normalizedPath, out session);
-            }
-
-            if (session is VideoSession recoveredVideoSession)
-            {
-                recoveredVideoSession.SetAudioEnabled(enabled);
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    public bool SetVideoAudioVolume(string path, double volume)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return false;
-        }
-
-        double clamped = Math.Clamp(volume, 0, 1);
-        FileSession? session = null;
-        lock (_lock)
-        {
-            if (!_sessions.TryGetValue(path, out session))
-            {
-                if (!path.StartsWith("youtube:", StringComparison.OrdinalIgnoreCase) &&
-                    TryNormalizePath(path, out var fullPath))
-                {
-                    _sessions.TryGetValue(fullPath, out session);
-                }
-            }
-        }
-
-        if (session is VideoSession videoSession)
-        {
-            videoSession.SetAudioVolume(clamped);
-            return true;
-        }
-
-        if (!path.StartsWith("youtube:", StringComparison.OrdinalIgnoreCase) &&
-            TryNormalizePath(path, out var normalizedPath) &&
-            TryGetOrAdd(normalizedPath, out _, out _))
-        {
-            lock (_lock)
-            {
-                _sessions.TryGetValue(normalizedPath, out session);
-            }
-
-            if (session is VideoSession recoveredVideoSession)
-            {
-                recoveredVideoSession.SetAudioVolume(clamped);
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    public FileCaptureFrame? CaptureFrame(string path, int targetWidth, int targetHeight, FitMode fitMode, bool includeSource = false)
-    {
-        if (string.IsNullOrWhiteSpace(path) || targetWidth <= 0 || targetHeight <= 0)
-        {
-            return null;
-        }
-
-        FileSession? session;
-        lock (_lock)
-        {
-            // Direct lookup first (handles youtube keys)
-            if (!_sessions.TryGetValue(path, out session))
-            {
-                // Try normalizing path if not found
-                if (TryNormalizePath(path, out var fullPath))
-                {
-                     _sessions.TryGetValue(fullPath, out session);
-                }
-            }
-        }
-
-        if (session == null)
-        {
-            // Auto-load local files if missing
-            if (!path.StartsWith("youtube:") && TryNormalizePath(path, out var fullPath))
-            {
-                 if (TryGetOrAdd(fullPath, out _, out _))
-                 {
-                    lock (_lock)
-                    {
-                        _sessions.TryGetValue(fullPath, out session);
-                    }
-                 }
-            }
-        }
-
-        return session?.CaptureFrame(targetWidth, targetHeight, fitMode, includeSource);
+        var existing = FindSession(path, layerId);
+        if (existing != null || string.IsNullOrWhiteSpace(path) ||
+            path.StartsWith("youtube:", StringComparison.OrdinalIgnoreCase))
+            return existing;
+        return TryGetOrAdd(path, out var info, out _, layerId) ? FindSession(info.Path, layerId) : null;
     }
 
     internal double? GetVideoPlaybackOffsetSecondsForDiagnostics(string path)
@@ -1318,63 +1115,21 @@ internal sealed partial class FileCaptureService : IDisposable
         }
     }
 
-    public FileCaptureState GetState(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return FileCaptureState.Error;
-        }
+    public FileCaptureState GetState(string path, Guid? layerId = null) =>
+        FindSession(path, layerId)?.State ?? FileCaptureState.Error;
 
-        FileSession? session = null;
-        lock (_lock)
-        {
-             if (!_sessions.TryGetValue(path, out session))
-             {
-                 if (TryNormalizePath(path, out var fullPath))
-                 {
-                     _sessions.TryGetValue(fullPath, out session);
-                 }
-             }
-        }
-        
-        return session?.State ?? FileCaptureState.Error;
+    public FileSourceKind? GetKind(string path, Guid? layerId = null)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        var session = FindSession(path, layerId);
+        if (session != null) return session.Kind;
+        return path.StartsWith("youtube:", StringComparison.OrdinalIgnoreCase) || IsVideoPath(path)
+            ? FileSourceKind.Video
+            : null;
     }
 
-    public FileSourceKind? GetKind(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return null;
-        }
-
-        FileSession? session = null;
-        lock (_lock)
-        {
-            if (!_sessions.TryGetValue(path, out session) &&
-                TryNormalizePath(path, out var fullPath))
-            {
-                _sessions.TryGetValue(fullPath, out session);
-            }
-        }
-
-        if (session != null)
-        {
-            return session.Kind;
-        }
-
-        if (path.StartsWith("youtube:", StringComparison.OrdinalIgnoreCase) || IsVideoPath(path))
-        {
-            return FileSourceKind.Video;
-        }
-
-        return null;
-    }
-
-    internal bool IsStreamingSource(string path)
-    {
-        FileSession? session = FindSession(path);
-        return session is VideoSession;
-    }
+    internal bool IsStreamingSource(string path, Guid? layerId = null) =>
+        FindSession(path, layerId) is VideoSession;
 
     internal int? GetResidentFrameBufferCountForDiagnostics(string path)
     {
@@ -1387,53 +1142,33 @@ internal sealed partial class FileCaptureService : IDisposable
         };
     }
 
-    private FileSession? FindSession(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return null;
-        }
+    // Clips loaded from the same path can keep separate transport when duplicated
+    // in the Scene Editor. Only the session key carries the layer ID.
+    private static string SessionKey(string path, Guid? layerId) =>
+        layerId is Guid id ? $"{id:N}\0{path}" : path;
 
+    private FileSession? FindSession(string path, Guid? layerId = null)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
         lock (_lock)
         {
-            if (_sessions.TryGetValue(path, out var session))
-            {
-                return session;
-            }
-
-            if (TryNormalizePath(path, out var fullPath) &&
-                _sessions.TryGetValue(fullPath, out session))
-            {
-                return session;
-            }
+            if (_sessions.TryGetValue(SessionKey(path, layerId), out var session)) return session;
+            return TryNormalizePath(path, out var fullPath) &&
+                   _sessions.TryGetValue(SessionKey(fullPath, layerId), out session) ? session : null;
         }
-
-        return null;
     }
 
-    public void Remove(string path)
+    public void Remove(string path, Guid? layerId = null)
     {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return;
-        }
-
-        string key = path;
-        if (!path.StartsWith("youtube:") && TryNormalizePath(path, out var fullPath))
-        {
-            key = fullPath;
-        }
+        if (string.IsNullOrWhiteSpace(path)) return;
+        if (!path.StartsWith("youtube:", StringComparison.OrdinalIgnoreCase) && TryNormalizePath(path, out var fullPath))
+            path = fullPath;
 
         FileSession? session;
         lock (_lock)
         {
-            if (!_sessions.TryGetValue(key, out session))
-            {
-                return;
-            }
-            _sessions.Remove(key);
+            if (!_sessions.Remove(SessionKey(path, layerId), out session)) return;
         }
-
         session.Dispose();
     }
 

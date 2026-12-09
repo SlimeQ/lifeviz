@@ -5607,7 +5607,7 @@ public partial class MainWindow : Window
                      IsVideoSource(source) &&
                      !IsTempoSyncedFileLayer(source))
             {
-                _fileCapture.MixOfflineVideoAudioFrame(source.FilePath, mix);
+                _fileCapture.MixOfflineVideoAudioFrame(source.FilePath, mix, source.FileSessionOwner);
             }
         }
     }
@@ -5670,7 +5670,7 @@ public partial class MainWindow : Window
                      IsVideoSource(source) &&
                      !IsTempoSyncedFileLayer(source))
             {
-                mixed = _fileCapture.MixLiveVideoAudioSamples(source.FilePath, mix);
+                mixed = _fileCapture.MixLiveVideoAudioSamples(source.FilePath, mix, source.FileSessionOwner);
             }
 
             maxSamplesMixed = Math.Max(maxSamplesMixed, mixed);
@@ -8297,14 +8297,14 @@ public partial class MainWindow : Window
             if (source.TempoSyncEnabled)
             {
                 // The layer's own player is created on its next capture.
-                ReleaseUnusedRealtimeSession(source.FilePath!);
+                ReleaseUnusedRealtimeSession(source);
             }
             else if (_fileCapture.IsTempoLayerActive(source.Id))
             {
                 // Back to ordinary playback: restore the shared real-time session and
                 // this layer's audio and pause state on it.
                 _fileCapture.ReleaseTempoLayer(source.Id);
-                _fileCapture.TryGetOrAdd(source.FilePath!, out _, out _);
+                _fileCapture.TryGetOrAdd(source.FilePath!, out _, out _, source.FileSessionOwner);
                 ApplySourceVideoAudioState(source);
                 ApplySourceDecodeActivation();
             }
@@ -8334,9 +8334,10 @@ public partial class MainWindow : Window
     /// synced (each has its own beat-loop player), nothing reads the shared session, so
     /// release its decoder. It is recreated when an unsynced layer needs it again.
     /// </summary>
-    private void ReleaseUnusedRealtimeSession(string path)
+    private void ReleaseUnusedRealtimeSession(CaptureSource source)
     {
-        if (!_fileCapture.HasSession(path))
+        string path = source.FilePath!;
+        if (!_fileCapture.HasSession(path, source.FileSessionOwner))
         {
             return;
         }
@@ -8344,11 +8345,12 @@ public partial class MainWindow : Window
         bool needed = EnumerateSources(_sources).Any(candidate =>
             candidate.Type == CaptureSource.SourceType.File &&
             !string.IsNullOrWhiteSpace(candidate.FilePath) &&
+            candidate.FileSessionOwner == source.FileSessionOwner &&
             string.Equals(candidate.FilePath, path, StringComparison.OrdinalIgnoreCase) &&
             !IsTempoSyncedFileLayer(candidate));
         if (!needed)
         {
-            _fileCapture.Remove(path);
+            _fileCapture.Remove(path, source.FileSessionOwner);
         }
     }
 
@@ -8356,7 +8358,7 @@ public partial class MainWindow : Window
     {
         if (IsTempoSyncedFileLayer(source))
         {
-            ReleaseUnusedRealtimeSession(source.FilePath!);
+            ReleaseUnusedRealtimeSession(source);
             return _fileCapture.CaptureTempoLayerFrame(
                 source.Id,
                 source.FilePath!,
@@ -8373,7 +8375,7 @@ public partial class MainWindow : Window
             _fileCapture.ReleaseTempoLayer(source.Id);
         }
 
-        return _fileCapture.CaptureFrame(source.FilePath!, width, height, source.FitMode, includeSource);
+        return _fileCapture.CaptureFrame(source.FilePath!, width, height, source.FitMode, includeSource, source.FileSessionOwner);
     }
 
     private const long BackgroundBakeLoopCacheBytes = 2L * 1024 * 1024 * 1024;
@@ -8727,7 +8729,7 @@ public partial class MainWindow : Window
                  !string.IsNullOrWhiteSpace(source.FilePath) &&
                  IsVideoFileSourcePath(source.FilePath))
         {
-            restarted = _fileCapture.RestartVideo(source.FilePath);
+            restarted = _fileCapture.RestartVideo(source.FilePath, source.FileSessionOwner);
             ApplySourceVideoAudioState(source);
         }
 
@@ -8781,8 +8783,8 @@ public partial class MainWindow : Window
 
         if (!string.IsNullOrWhiteSpace(source.FilePath) && !IsTempoSyncedFileLayer(source))
         {
-            _fileCapture.SetVideoAudioVolume(source.FilePath, source.VideoAudioVolume);
-            if (!_fileCapture.SetVideoAudioEnabled(source.FilePath, source.VideoAudioEnabled))
+            _fileCapture.SetVideoAudioVolume(source.FilePath, source.VideoAudioVolume, source.FileSessionOwner);
+            if (!_fileCapture.SetVideoAudioEnabled(source.FilePath, source.VideoAudioEnabled, source.FileSessionOwner))
             {
                 Logger.Warn($"Failed to apply video audio state for {source.DisplayName} ({source.FilePath}).");
             }
@@ -8822,7 +8824,7 @@ public partial class MainWindow : Window
 
         if (!string.IsNullOrWhiteSpace(source.FilePath))
         {
-            return _fileCapture.TryGetVideoPlaybackState(source.FilePath, out playbackState);
+            return _fileCapture.TryGetVideoPlaybackState(source.FilePath, out playbackState, source.FileSessionOwner);
         }
 
         return false;
@@ -8931,7 +8933,7 @@ public partial class MainWindow : Window
         }
         else if (!string.IsNullOrWhiteSpace(source.FilePath) && !IsTempoSyncedFileLayer(source))
         {
-            applied = _fileCapture.SetVideoPaused(source.FilePath, decoderPaused);
+            applied = _fileCapture.SetVideoPaused(source.FilePath, decoderPaused, source.FileSessionOwner);
         }
         else
         {
@@ -9013,7 +9015,7 @@ public partial class MainWindow : Window
 
         bool isStreamingFile = source.Type == CaptureSource.SourceType.File &&
                                !string.IsNullOrWhiteSpace(source.FilePath) &&
-                               _fileCapture.IsStreamingSource(source.FilePath);
+                               _fileCapture.IsStreamingSource(source.FilePath, source.FileSessionOwner);
         if (!IsVideoSource(source) && !isStreamingFile)
         {
             return;
@@ -9033,7 +9035,7 @@ public partial class MainWindow : Window
         }
         else if (!string.IsNullOrWhiteSpace(source.FilePath) && !IsTempoSyncedFileLayer(source))
         {
-            _fileCapture.SetVideoPaused(source.FilePath, paused);
+            _fileCapture.SetVideoPaused(source.FilePath, paused, source.FileSessionOwner);
         }
     }
 
@@ -9058,7 +9060,7 @@ public partial class MainWindow : Window
         }
         else if (!string.IsNullOrWhiteSpace(source.FilePath) && !IsTempoSyncedFileLayer(source))
         {
-            applied = _fileCapture.SeekVideo(source.FilePath, clamped);
+            applied = _fileCapture.SeekVideo(source.FilePath, clamped, source.FileSessionOwner);
         }
         else
         {
@@ -10175,7 +10177,7 @@ public partial class MainWindow : Window
         else if (source.Type == CaptureSource.SourceType.File && source.FilePath != null)
         {
             _fileCapture.ReleaseTempoLayer(source.Id);
-            _fileCapture.Remove(source.FilePath);
+            _fileCapture.Remove(source.FilePath, source.FileSessionOwner);
         }
     }
 
@@ -11948,7 +11950,7 @@ public partial class MainWindow : Window
                     if (!string.IsNullOrWhiteSpace(source.FilePath) &&
                         (IsTempoSyncedFileLayer(source)
                             ? _fileCapture.GetTempoLayerState(source.Id)
-                            : _fileCapture.GetState(source.FilePath)) == FileCaptureService.FileCaptureState.Pending)
+                            : _fileCapture.GetState(source.FilePath, source.FileSessionOwner)) == FileCaptureService.FileCaptureState.Pending)
                     {
                         continue;
                     }
@@ -12027,7 +12029,7 @@ public partial class MainWindow : Window
 
         if (source.Type == CaptureSource.SourceType.File &&
             !string.IsNullOrWhiteSpace(source.FilePath) &&
-            _fileCapture.GetKind(source.FilePath) == FileCaptureService.FileSourceKind.Video)
+            _fileCapture.GetKind(source.FilePath, source.FileSessionOwner) == FileCaptureService.FileSourceKind.Video)
         {
             // For file-backed video, exact/adapted decoder output is consistently
             // fresher than switching back to native frames and resampling on CPU.
@@ -20815,6 +20817,7 @@ public partial class MainWindow : Window
                 ProjectM = source.ProjectM.Clone(),
                 Enabled = source.Enabled,
                 SwitchChildren = source.SwitchChildren,
+                IndependentFilePlayback = source.IndependentFilePlayback,
                 WindowTitle = source.Window?.Title,
                 WebcamId = source.WebcamId,
                 FilePath = DefaultScene.PortableMediaPath(source.FilePath),
@@ -20983,6 +20986,7 @@ public partial class MainWindow : Window
                 },
                 Enabled = source.Enabled,
                 SwitchChildren = source.SwitchChildren,
+                IndependentFilePlayback = source.IndependentFilePlayback,
                 DisplayName = source.DisplayName,
                 WindowTitle = source.Window?.Title,
                 WindowHandle = source.Window?.Handle,
@@ -21110,7 +21114,7 @@ public partial class MainWindow : Window
         return list;
     }
 
-    internal void ApplyLayerEditorSources(IReadOnlyList<LayerEditorSource> sources)
+    internal Guid? ApplyLayerEditorSources(IReadOnlyList<LayerEditorSource> sources, Guid? selectedId = null)
     {
         var existing = EnumerateSources(_sources).ToDictionary(source => source.Id);
         var used = new HashSet<Guid>();
@@ -21122,7 +21126,7 @@ public partial class MainWindow : Window
         if (rebuilt.Count == 0)
         {
             ClearSources();
-            return;
+            return null;
         }
 
         foreach (var source in EnumerateSources(_sources))
@@ -21142,6 +21146,7 @@ public partial class MainWindow : Window
         RenderFrame();
         SaveConfig();
         RebuildSourcesMenu();
+        return selectedId is Guid id && existing.TryGetValue(id, out var selected) ? selected.Id : null;
     }
 
     private List<CaptureSource> BuildSourcesFromEditor(
@@ -21182,7 +21187,8 @@ public partial class MainWindow : Window
                     throw new InvalidDataException($"Could not open {model.Kind} source '{model.FilePath ?? model.DisplayName}'.");
                 return null;
             }
-            stagedSources?.Add(source);
+            if (stagedSources != null) stagedSources.Add(source);
+            else existing[model.Id] = source; // Retain the editor-to-runtime ID for draft selection.
         }
 
         used.Add(source.Id);
@@ -21252,12 +21258,7 @@ public partial class MainWindow : Window
                     return null;
                 }
 
-                if (_fileCapture.TryGetOrAdd(model.FilePath, out var info, out _))
-                {
-                    return CaptureSource.CreateFile(info.Path, info.DisplayName, info.Width, info.Height);
-                }
-
-                return null;
+                return CreateLocalFileLayer(model.FilePath, model.IndependentFilePlayback);
             }
 
             case LayerEditorSourceKind.ProjectM:
@@ -21329,6 +21330,7 @@ public partial class MainWindow : Window
                 {
                     string displayName = string.IsNullOrWhiteSpace(model.DisplayName) ? "YouTube Source" : model.DisplayName;
                     var source = CaptureSource.CreateFile(youtubeKey, displayName, 0, 0);
+                    source.IndependentFilePlayback = model.IndependentFilePlayback;
                     QueueYoutubeResolution(youtubeKey, source);
                     return source;
                 }
@@ -21342,13 +21344,15 @@ public partial class MainWindow : Window
                 // Blocking call for async resolution (fallback when the key is ambiguous).
                 try
                 {
-                    var task = _fileCapture.TryCreateYoutubeSource(url);
+                    var source = CaptureSource.CreateFile(rawPath, model.DisplayName, 0, 0);
+                    source.IndependentFilePlayback = model.IndependentFilePlayback;
+                    var task = _fileCapture.TryCreateYoutubeSource(url, source.FileSessionOwner);
                     task.Wait();
                     var (success, info, _) = task.Result;
-
                     if (success)
                     {
-                        return CaptureSource.CreateFile(info.Path, info.DisplayName, info.Width, info.Height);
+                        source.ReplaceFile(info);
+                        return source;
                     }
                 }
                 catch
@@ -21544,7 +21548,7 @@ public partial class MainWindow : Window
             url = url.Substring(8);
         }
 
-        var (success, info, error) = await _fileCapture.TryCreateYoutubeSource(url);
+        var (success, info, error) = await _fileCapture.TryCreateYoutubeSource(url, source.FileSessionOwner);
         if (!success)
         {
             Logger.Warn($"Failed to resolve YouTube source: {youtubeKey}. {error}");
@@ -21557,11 +21561,12 @@ public partial class MainWindow : Window
             {
                 bool sessionStillReferenced = EnumerateSources(_sources).Any(candidate =>
                     candidate.Type == CaptureSource.SourceType.File &&
+                    candidate.FileSessionOwner == source.FileSessionOwner &&
                     !string.IsNullOrWhiteSpace(candidate.FilePath) &&
                     string.Equals(candidate.FilePath, info.Path, StringComparison.OrdinalIgnoreCase));
                 if (!sessionStillReferenced)
                 {
-                    _fileCapture.Remove(info.Path);
+                    _fileCapture.Remove(info.Path, source.FileSessionOwner);
                 }
                 return;
             }
@@ -21672,14 +21677,12 @@ public partial class MainWindow : Window
                             ? "YouTube Source"
                             : config.DisplayName;
                         restored = CaptureSource.CreateFile(youtubeKey, displayName, 0, 0);
+                        restored.IndependentFilePlayback = config.IndependentFilePlayback;
                         QueueYoutubeResolution(youtubeKey, restored);
                         break;
                     }
 
-                    if (_fileCapture.TryGetOrAdd(config.FilePath, out var info, out _))
-                    {
-                        restored = CaptureSource.CreateFile(info.Path, info.DisplayName, info.Width, info.Height);
-                    }
+                    restored = CreateLocalFileLayer(config.FilePath, config.IndependentFilePlayback);
                     break;
 
                 case CaptureSource.SourceType.ProjectM:
@@ -21987,6 +21990,7 @@ public partial class MainWindow : Window
             public string Type { get; set; } = CaptureSource.SourceType.Window.ToString();
             public bool Enabled { get; set; } = true;
             public bool SwitchChildren { get; set; }
+            public bool IndependentFilePlayback { get; set; }
             public string? WindowTitle { get; set; }
             public string? WebcamId { get; set; }
             public string? FilePath { get; set; }
@@ -22212,6 +22216,8 @@ public partial class MainWindow : Window
         public FitMode FitMode { get; set; } = FitMode.Fill;
         public bool Enabled { get; set; } = true;
         public bool SwitchChildren { get; set; }
+        public bool IndependentFilePlayback { get; set; }
+        public Guid? FileSessionOwner => IndependentFilePlayback ? Id : null;
         public CaptureSource? SelectedSwitchChild { get; set; }
         public bool SuppressedByLayerSwitcher { get; set; }
         public bool IsEnabledInScene => Enabled && !SuppressedByLayerSwitcher;

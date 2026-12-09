@@ -131,7 +131,7 @@ public partial class MainWindow
                 {
                     reload.Add(() =>
                     {
-                        if (_fileCapture.TryGetOrAdd(path, out var info, out var error))
+                        if (_fileCapture.TryGetOrAdd(path, out var info, out var error, source.FileSessionOwner))
                         {
                             // Retain the visible frame until the replacement can decode.
                             source.UpdateFileDimensions(info.Width, info.Height);
@@ -147,7 +147,7 @@ public partial class MainWindow
                         }
                     });
                     _fileCapture.ReleaseTempoLayer(source.Id, immediate: true);
-                    _fileCapture.Remove(path);
+                    _fileCapture.Remove(path, source.FileSessionOwner);
                     continue;
                 }
 

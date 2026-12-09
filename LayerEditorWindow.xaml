@@ -657,6 +657,7 @@
                                   Background="Transparent"
                                   BorderThickness="0"
                                   SelectedItemChanged="SceneTree_SelectedItemChanged"
+                                  PreviewKeyDown="SceneTree_PreviewKeyDown"
                                   PreviewMouseLeftButtonDown="SceneTree_PreviewMouseLeftButtonDown"
                                   PreviewMouseLeftButtonUp="SceneTree_ClearDragCandidate"
                                   MouseLeave="SceneTree_ClearDragCandidate"
@@ -672,6 +673,9 @@
                                 Click="MoveUp_Click" />
                         <Button Content="Move Down"
                                 Click="MoveDown_Click" />
+                        <Button x:Name="DuplicateLayerButton" Content="Duplicate Layer"
+                                Click="DuplicateSource_Click"
+                                ToolTip="Copy the selected layer below the original (Ctrl+D in the Scene Tree)." />
                         <Button x:Name="SceneRemoveSourceButton"
                                 Content="Remove"
                                 Click="RemoveSource_Click" />

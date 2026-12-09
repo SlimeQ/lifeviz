@@ -11,6 +11,24 @@ namespace lifeviz;
 
 public partial class LayerEditorWindow
 {
+    internal LayerEditorSource DuplicateLayerForSmoke(Guid sourceId, bool liveMode)
+    {
+        RefreshFromSources();
+        SetLiveModeForSmoke(liveMode);
+        _viewModel.LiveMode = liveMode;
+        var original = FindSourceById(_viewModel.Sources, sourceId)
+            ?? throw new InvalidOperationException("Original layer is missing from the Scene Tree.");
+        SetSelectedSource(original);
+        DuplicateLayerButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        return _viewModel.SelectedSource ?? throw new InvalidOperationException("The duplicate was not selected.");
+    }
+
+    internal Guid? ApplyLayerDuplicateForSmoke()
+    {
+        ApplyButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        return _viewModel.SelectedSource?.Id;
+    }
+
     internal void ValidateAutoClipControlsForSmoke(LayerEditorSource model, string imagePath)
     {
         _suppressLiveUpdates = true;

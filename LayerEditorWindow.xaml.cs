@@ -806,8 +806,7 @@ public partial class LayerEditorWindow : Window
                     _pendingProjectSettings = null;
                 }
                 int expectedCount = EnumerateSources(_viewModel.Sources).Count();
-                var selectedId = _viewModel.SelectedSource?.Id;
-                _owner.ApplyLayerEditorSources(_viewModel.Sources.ToList());
+                var selectedId = _owner.ApplyLayerEditorSources(_viewModel.Sources.ToList(), _viewModel.SelectedSource?.Id);
                 complete = EnumerateSources(_owner.BuildLayerEditorSources()).Count() == expectedCount;
                 if (complete) RefreshFromSources(selectedId);
             }
@@ -1913,6 +1912,40 @@ public partial class LayerEditorWindow : Window
         {
             _owner.MoveSourceFromEditor(source.Id, delta);
         }
+    }
+
+    private void SceneTree_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.D || Keyboard.Modifiers != ModifierKeys.Control || _viewModel.SelectedSource == null)
+            return;
+
+        e.Handled = true;
+        if (!e.IsRepeat) DuplicateLayer(_viewModel.SelectedSource);
+    }
+
+    private void DuplicateSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.SelectedSource is { } source) DuplicateLayer(source);
+    }
+
+    private void DuplicateLayer(LayerEditorSource original)
+    {
+        var siblings = GetParentCollection(original);
+        int index = siblings.IndexOf(original);
+        if (index < 0) return;
+
+        var copy = LayerConfigFile.DuplicateLayer(original);
+        if (_viewModel.LiveMode)
+        {
+            if (_owner.TryDuplicateLayerFromEditor(original.Id, copy, out var copyId, out var error))
+                RefreshFromSources(copyId);
+            else
+                MessageBox.Show(this, error ?? "Could not copy the layer.", "Duplicate Layer", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        siblings.Insert(index + 1, copy);
+        SetSelectedSource(copy);
     }
 
     private void RemoveSource_Click(object sender, RoutedEventArgs e)
