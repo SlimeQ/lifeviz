@@ -6140,14 +6140,7 @@ internal sealed partial class FileCaptureService : IDisposable
             double minDelaySeconds,
             double maxDelaySeconds)
         {
-            var normalizedPaths = new List<string>(paths.Count);
-            foreach (string path in paths)
-            {
-                if (!normalizedPaths.Any(existing => string.Equals(existing, path, StringComparison.OrdinalIgnoreCase)))
-                {
-                    normalizedPaths.Add(path);
-                }
-            }
+            var normalizedPaths = paths.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
             NormalizeRange(minClipSeconds, maxClipSeconds, minimum: 0.05, out double normalizedMinClip, out double normalizedMaxClip);
             NormalizeRange(minDelaySeconds, maxDelaySeconds, minimum: 0, out double normalizedMinDelay, out double normalizedMaxDelay);

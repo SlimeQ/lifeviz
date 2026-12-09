@@ -15,6 +15,101 @@ namespace lifeviz;
 public partial class MainWindow
 {
     private Window? _remoteCrateWindow;
+    private AutoClipCrateLibrary? _autoClipCrates;
+    private AutoClipCrateLibrary AutoClipCrates => _autoClipCrates ??= new AutoClipCrateLibrary(
+        Path.Combine(Path.GetDirectoryName(CrateLibraryPreferencesPath)!, "crate-autoclip.json"));
+
+    private int UpdateAutoClipCrateFiles(CaptureSource source)
+    {
+        var session = source.AutoClip!;
+        var previous = session.Paths;
+        var paths = AutoClipCrates.Resolve(source.FilePaths, previous);
+        session.UpdateSettings(paths, source.AutoClipMinClipSeconds, source.AutoClipMaxClipSeconds,
+            source.AutoClipMinDelaySeconds, source.AutoClipMaxDelaySeconds);
+        source.SetDisplayName(session.DisplayName);
+
+        var alreadyAvailable = previous.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return paths.Count(path => !alreadyAvailable.Contains(path));
+    }
+
+    private int RefreshAutoClipCrates(IEnumerable<string> folders)
+    {
+        foreach (string folder in folders) AutoClipCrates.Invalidate(folder);
+        if (_isShuttingDown) return 0;
+
+        int added = 0;
+        foreach (var source in EnumerateSources(_sources))
+        {
+            if (source.AutoClip != null) added += UpdateAutoClipCrateFiles(source);
+        }
+        return added;
+    }
+
+    private void EditAutoClipCrateOptions(Window owner, string crateName, string folder)
+    {
+        var library = AutoClipCrates;
+        library.Invalidate(folder);
+        var current = library.GetOptions(folder);
+        string[] omitted = current.Omitted ?? [];
+        var options = new Window
+        {
+            Owner = owner, Title = $"AutoClip · {crateName}", Width = 570, Height = 440,
+            MinWidth = 420, MinHeight = 310, WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        var content = new DockPanel { Margin = new Thickness(16) };
+        var header = new StackPanel();
+        var follow = new CheckBox
+        {
+            Content = "Follow this crate in AutoClip", IsChecked = current.Follow,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        header.Children.Add(follow);
+        header.Children.Add(new TextBlock
+        {
+            Text = "AutoClips that already list a video from this crate will pick up the rest and get new clips after each pull.",
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12)
+        });
+        var clipList = new ListBox { SelectionMode = SelectionMode.Multiple };
+        clipList.ItemsSource = library.GetClips(folder).Select(path => Path.GetRelativePath(folder, path))
+            .Concat(omitted).Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray();
+        var excluded = omitted.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (string relative in clipList.Items)
+        {
+            if (excluded.Contains(relative)) clipList.SelectedItems.Add(relative);
+        }
+        if (clipList.Items.Count > 0)
+            header.Children.Add(new TextBlock { Text = "Select clips to omit. Click again to restore.", Margin = new Thickness(0, 0, 0, 6) });
+        else
+            header.Children.Add(new TextBlock { Text = "Pull this crate to see its video clips here.", Margin = new Thickness(0, 0, 0, 6) });
+        DockPanel.SetDock(header, Dock.Top);
+        content.Children.Add(header);
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 10, 0, 0) };
+        var save = new Button { Content = "Save", IsDefault = true, MinWidth = 74, Margin = new Thickness(0, 0, 8, 0) };
+        buttons.Children.Add(save);
+        buttons.Children.Add(new Button { Content = "Cancel", IsCancel = true, MinWidth = 74 });
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        content.Children.Add(buttons);
+        content.Children.Add(clipList);
+        options.Content = content;
+        save.Click += (_, _) =>
+        {
+            try
+            {
+                library.SaveOptions(folder, new AutoClipCrateLibrary.Options(
+                    follow.IsChecked == true, clipList.SelectedItems.Cast<string>().ToArray()));
+                RefreshAutoClipCrates([folder]);
+                options.DialogResult = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                MessageBox.Show(options, ex.Message, "Could not save AutoClip crate options", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        };
+        options.ShowDialog();
+    }
 
     // The dispatcher keeps capture from reopening a file during the Windows
     // sharing-violation retry. Downloads, hashing and ordinary writes run off-thread.
@@ -144,6 +239,7 @@ public partial class MainWindow
         folderRow.Children.Add(browse);
         folderRow.Children.Add(folder);
         var choices = new StackPanel();
+        var archiveChoices = new List<(CheckBox Choice, Button Configure)>();
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
         var find = new Button { Content = "Find crates", MinWidth = 95, Margin = new Thickness(0, 0, 8, 0) };
         var import = new Button { Content = "Pull selected", MinWidth = 120, IsEnabled = false,
@@ -170,8 +266,10 @@ public partial class MainWindow
         {
             bool idle = active == null;
             find.IsEnabled = browse.IsEnabled = url.IsEnabled = choices.IsEnabled = idle;
-            import.IsEnabled = idle && Directory.Exists(folder.Text) &&
-                choices.Children.OfType<CheckBox>().Any(choice => choice.IsChecked == true);
+            bool hasLibrary = Directory.Exists(folder.Text);
+            import.IsEnabled = idle && hasLibrary && archiveChoices.Any(row => row.Choice.IsChecked == true);
+            foreach (var row in archiveChoices)
+                row.Configure.IsEnabled = idle && hasLibrary;
             open.IsEnabled = idle && imported != null;
             cancel.Content = idle ? "Close" : "Cancel";
         }
@@ -195,10 +293,17 @@ public partial class MainWindow
             if (picker.ShowDialog(view) == true) folder.Text = picker.FolderName;
             RefreshButtons();
         };
-        url.TextChanged += (_, _) => { choices.Children.Clear(); RefreshButtons(); };
+        void ClearChoices()
+        {
+            archiveChoices.Clear();
+            choices.Children.Clear();
+            RefreshButtons();
+        }
+
+        url.TextChanged += (_, _) => ClearChoices();
         find.Click += async (_, _) =>
         {
-            choices.Children.Clear();
+            ClearChoices();
             string address = url.Text;
             await RunAsync(async ct =>
             {
@@ -207,14 +312,23 @@ public partial class MainWindow
                 var links = await Task.Run(() => RemoteCrateImport.DiscoverAsync(source, ct), ct);
                 foreach (Uri link in links)
                 {
-                    var choice = new CheckBox
+                    string name = RemoteCrateImport.ArchiveDisplayName(link);
+                    var choice = new CheckBox { Content = name, Tag = link, IsChecked = true, VerticalAlignment = VerticalAlignment.Center };
+                    var configure = new Button
                     {
-                        Content = RemoteCrateImport.ArchiveDisplayName(link), Tag = link, IsChecked = true,
-                        Margin = new Thickness(0, 4, 0, 4)
+                        Content = "AutoClip…", Padding = new Thickness(8, 2, 8, 2),
+                        ToolTip = "Choose whether AutoClip follows this crate and which clips to omit."
                     };
+                    configure.Click += (_, _) => EditAutoClipCrateOptions(view, name,
+                        Path.Combine(Path.GetFullPath(folder.Text), "Crates", RemoteCrateImport.ArchiveFolderName(link)));
+                    var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
+                    DockPanel.SetDock(configure, Dock.Right);
+                    row.Children.Add(configure);
+                    row.Children.Add(choice);
                     choice.Checked += (_, _) => RefreshButtons();
                     choice.Unchecked += (_, _) => RefreshButtons();
-                    choices.Children.Add(choice);
+                    archiveChoices.Add((choice, configure));
+                    choices.Children.Add(row);
                 }
                 status.Text = links.Count == 0
                     ? "No ZIP links found on this page. Try pasting a direct ZIP URL."
@@ -224,8 +338,8 @@ public partial class MainWindow
         import.Click += async (_, _) =>
         {
             string destination = folder.Text;
-            Uri[] selected = choices.Children.OfType<CheckBox>()
-                .Where(c => c.IsChecked == true).Select(c => (Uri)c.Tag).ToArray();
+            Uri[] selected = archiveChoices
+                .Where(row => row.Choice.IsChecked == true).Select(row => (Uri)row.Choice.Tag).ToArray();
             string address = url.Text;
             await RunAsync(async ct =>
             {
@@ -235,10 +349,13 @@ public partial class MainWindow
                     refreshMedia: (paths, retryLocked) => Dispatcher.InvokeAsync(
                         () => RefreshCrateMedia(paths, retryLocked)).Task), ct);
                 imported = result.Folder;
+                int autoClipAdded = RefreshAutoClipCrates(selected.Select(archive =>
+                    Path.Combine(result.Folder, RemoteCrateImport.ArchiveFolderName(archive))));
                 bool remembered = SaveCrateLibraryPreferences(RemoteCrateImport.ParseAddress(address), destination);
                 status.Text = result.Skipped.Count == 0
                     ? $"{result.Changed} file(s) added or updated. Library ready offline."
                     : $"{result.Changed} updated, {result.Skipped.Count} skipped. If another app has a skipped file open, close it and pull again. First skipped: {result.Skipped[0]}";
+                if (autoClipAdded > 0) status.Text += $" Added {autoClipAdded} clip(s) to AutoClip.";
                 if (!remembered) status.Text += " Couldn’t remember the source and folder.";
             });
         };

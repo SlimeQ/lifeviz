@@ -9323,10 +9323,9 @@ public partial class MainWindow : Window
             source.AutoClipMaxClipSeconds = Math.Max(minClipSeconds, maxClipSeconds);
             source.AutoClipMinDelaySeconds = Math.Min(minDelaySeconds, maxDelaySeconds);
             source.AutoClipMaxDelaySeconds = Math.Max(minDelaySeconds, maxDelaySeconds);
-            source.AutoClip!.UpdateSettings(normalizedPaths, minClipSeconds, maxClipSeconds, minDelaySeconds, maxDelaySeconds);
             source.FilePaths.Clear();
             source.FilePaths.AddRange(normalizedPaths);
-            source.SetDisplayName(source.AutoClip.DisplayName);
+            UpdateAutoClipCrateFiles(source);
             ApplyAutoClipPlaybackOptions(source);
             SyncAutoClipVideoOverrides(source, videoOverrides);
             ApplySourceVideoAudioState(source);
@@ -21396,18 +21395,12 @@ public partial class MainWindow : Window
             source.AutoClipMaxDelaySeconds = Math.Max(model.AutoClipMinDelaySeconds, model.AutoClipMaxDelaySeconds);
             source.AutoClipFadeSeconds = Math.Clamp(model.AutoClipFadeSeconds, 0, 10);
             source.AutoClipLoopSelectedFile = model.AutoClipLoopSelectedFile;
-            source.AutoClip.UpdateSettings(
-                paths,
-                source.AutoClipMinClipSeconds,
-                source.AutoClipMaxClipSeconds,
-                source.AutoClipMinDelaySeconds,
-                source.AutoClipMaxDelaySeconds);
+            source.FilePaths.Clear();
+            source.FilePaths.AddRange(paths);
+            UpdateAutoClipCrateFiles(source);
             source.AutoClip.SetLoopSelectedFile(source.AutoClipLoopSelectedFile);
             ApplyAutoClipPlaybackOptions(source);
             SyncAutoClipVideoOverrides(source, model.AutoClipVideoOverrides);
-            source.FilePaths.Clear();
-            source.FilePaths.AddRange(paths);
-            source.SetDisplayName(source.AutoClip.DisplayName);
         }
 
         ApplySourceTempoSync(source);
@@ -21791,6 +21784,7 @@ public partial class MainWindow : Window
         ApplyAutoClipPlaybackOptions(source);
         if (source.Type == CaptureSource.SourceType.AutoClip)
         {
+            UpdateAutoClipCrateFiles(source);
             SyncAutoClipVideoOverrides(source, config.AutoClipVideoOverrides);
         }
         ApplySourceTempoSync(source);

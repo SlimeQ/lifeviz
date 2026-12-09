@@ -13,6 +13,16 @@ The library is local and works offline. A re-pull reloads changed file layers an
 
 If a different program keeps a Windows file lock, the old copy stays intact and LifeViz reports the file as skipped. Close the program holding the file and pull again. Scene references continue to use their original paths. Use **Share…** to transport a scene and its media together.
 
+## Follow a crate in AutoClip
+
+1. Add one video from the crate's local folder to the AutoClip layer you want to follow it.
+2. In **Sync Crates to Media Library…**, click **Find crates**. Open **AutoClip…** beside the crate and enable **Follow this crate in AutoClip**.
+3. Select any videos you want to omit, then click **Save**. Open the same options and deselect a video to restore it.
+
+Eligible videos already in the local crate folder become available immediately. New videos join the live AutoClip playlist after each re-pull. Any AutoClip with a video listed from that folder can follow it, including in a scene bank. A clip already playing or prepared for the next transition can finish. Uncheck **Follow this crate in AutoClip** to return to the manually authored list.
+
+LifeViz remembers the option and omissions for that local crate on this computer, including between launches and scene switches. Omissions apply wherever AutoClip follows that crate. The Layer Editor continues to show the manually authored clips. Automatically included clips use the layer's settings. To package a clip with a portable scene, add it to the authored list first.
+
 ## Hosting and limits
 
 No new server or API is required. Link to ZIPs at the same origin inside the crate page’s folder. Relative links, query strings, and uppercase `.ZIP` work. For external storage, paste the final direct ZIP URL. Imports don't follow redirects, execute page scripts, or use sign-in cookies. Use HTTPS where available; only use HTTP on a network and server you trust.
@@ -21,7 +31,7 @@ Each pull allows 32 archives, 2 GiB per ZIP, and 8 GiB each for downloaded and e
 
 ## Before releasing
 
-Run `dotnet run --project tests/RemoteCrateSmoke` to check matching paths, unchanged pulls, and Windows lock handling. After building LifeViz, run `dotnet bin/Release/net9.0-windows/lifeviz.dll --smoke-test file-replacement` to verify updated pixels through active file, sequence, and AutoClip decoders.
+Run `dotnet run --project tests/RemoteCrateSmoke` to check matching paths, unchanged pulls, and Windows lock handling. After building LifeViz, run `dotnet bin/Release/net9.0-windows/lifeviz.dll --smoke-test file-replacement` to verify updated pixels through active file, sequence, and AutoClip decoders and to check optional following, persisted omissions, and scene reloads.
 
 Service smoke (no WPF or GPU required):
 ```sh

@@ -1244,7 +1244,7 @@
                                                 <WrapPanel Margin="0,0,0,8">
                                                     <Button Content="Add Videos..." Click="AutoClipAddVideos_Click" />
                                                     <Button Content="Select All" Click="AutoClipSelectAll_Click" />
-                                                    <Button x:Name="AutoClipRemoveFilesButton" Content="Remove Selected" Click="AutoClipRemoveVideo_Click" IsEnabled="False" ToolTip="Remove selected entries from this AutoClip. The files on disk are kept." />
+                                                    <Button x:Name="AutoClipRemoveFilesButton" Content="Remove Selected" Click="AutoClipRemoveVideo_Click" IsEnabled="False" ToolTip="Remove selected entries from this AutoClip. To omit videos from a followed crate, use its AutoClip options in Sync Crates to Media Library." />
                                                     <Button x:Name="AutoClipMoveFilesUpButton" Content="Move Up" Click="AutoClipMoveUp_Click" IsEnabled="False" ToolTip="Alt+Up" />
                                                     <Button x:Name="AutoClipMoveFilesDownButton" Content="Move Down" Click="AutoClipMoveDown_Click" IsEnabled="False" ToolTip="Alt+Down" />
                                                     <Button x:Name="AutoClipMoveFilesTopButton" Content="Move to Top" Click="AutoClipMoveTop_Click" IsEnabled="False" ToolTip="Alt+Home" />

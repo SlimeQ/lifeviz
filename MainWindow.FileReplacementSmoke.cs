@@ -144,6 +144,74 @@ public partial class MainWindow
             Require(sequence.GetBookmark().movieId == movie.Id && auto.CurrentPath == video &&
                 direct.DisplayName == "Live crate video" && unchanged.AddedUtc == unchangedLoadTime,
                 "Crate refresh reset the playlist or disturbed the unchanged decoder.");
+
+            CheckCrateFollowing(video, other);
+        }
+
+        void CheckCrateFollowing(string fixture, string unrelated)
+        {
+            string folder = Path.Combine(directory, "Crates", "test-crate");
+            string nested = Directory.CreateDirectory(Path.Combine(folder, "set")).FullName;
+            string seed = Path.Combine(folder, "a-seed.mp4");
+            string firstExtra = Path.Combine(folder, "z-extra.mp4");
+            string omitted = Path.Combine(nested, "omitted.mp4");
+            string newClip = Path.Combine(nested, "new.mp4");
+            string settings = Path.Combine(directory, "crate-autoclip.json");
+            foreach (string path in new[] { seed, firstExtra, omitted }) File.Copy(fixture, path);
+            File.WriteAllText(Path.Combine(folder, "poster.png"), "Not a video");
+
+            using var following = new FileCaptureService.AutoClipSession([seed], 15, 15, 0, 0);
+            using var other = new FileCaptureService.AutoClipSession([unrelated], 15, 15, 0, 0);
+            var linked = CaptureSource.CreateAutoClip(following, 15, 15, 0, 0);
+            var unlinked = CaptureSource.CreateAutoClip(other, 15, 15, 0, 0);
+            _sources.AddRange([linked, unlinked]);
+            var previousLibrary = _autoClipCrates;
+            try
+            {
+                _autoClipCrates = new AutoClipCrateLibrary(settings);
+                Require(RefreshAutoClipCrates([folder]) == 0 && following.Paths.SequenceEqual([seed]),
+                    "A crate was followed without opt-in.");
+
+                CheckClip("crate seed", () => following.CaptureFrame(64, 64, FitMode.Stretch, false), blue: true);
+                string relative = Path.GetRelativePath(folder, omitted);
+                _autoClipCrates.SaveOptions(folder, new(true, [relative]));
+                Require(RefreshAutoClipCrates([folder]) == 1 && following.Paths.SequenceEqual([seed, firstExtra]),
+                    "Opt-in failed to add eligible existing clips or included an omitted file.");
+
+                File.Copy(fixture, newClip);
+                Require(RefreshAutoClipCrates([folder]) == 1 && following.Paths.SequenceEqual([seed, firstExtra, newClip]) &&
+                    following.CurrentPath == seed && other.Paths.SequenceEqual([unrelated]),
+                    "Re-pull disturbed existing playback or failed to append the new video.");
+                Require(RefreshAutoClipCrates([folder]) == 0 && linked.FilePaths.SequenceEqual([seed]),
+                    "A repeat pull duplicated a clip or rewrote the authored source.");
+
+                _autoClipCrates = new AutoClipCrateLibrary(settings);
+                var models = BuildLayerEditorSources([linked], null);
+                var reloaded = BuildSourcesFromEditor(models, new Dictionary<Guid, CaptureSource>(),
+                    new HashSet<Guid>(), [], []).Single();
+                try
+                {
+                    Require(reloaded.AutoClip!.Paths.ToHashSet(StringComparer.OrdinalIgnoreCase)
+                        .SetEquals([seed, firstExtra, newClip]), "The follow rule or omission was lost on scene reload.");
+                }
+                finally { reloaded.DisposeAutoClip(); }
+
+                _autoClipCrates.SaveOptions(folder, new(true, [relative, Path.GetFileName(seed)]));
+                Require(RefreshAutoClipCrates([folder]) == 0 && following.Paths.SequenceEqual([firstExtra, newClip]) &&
+                    linked.FilePaths.SequenceEqual([seed]), "Omitting the authored seed stopped crate following.");
+                _autoClipCrates.SaveOptions(folder, new(true, []));
+                Require(RefreshAutoClipCrates([folder]) == 2 && following.Paths.Contains(omitted),
+                    "Clearing an omission did not restore the video.");
+                _autoClipCrates.SaveOptions(folder, new(false, [relative]));
+                Require(RefreshAutoClipCrates([folder]) == 0 && following.Paths.SequenceEqual([seed]),
+                    "Turning crate following off did not restore the authored list.");
+            }
+            finally
+            {
+                _autoClipCrates = previousLibrary;
+                _sources.Remove(linked);
+                _sources.Remove(unlinked);
+            }
         }
 
         void CheckClip(string label, Func<FileCaptureService.FileCaptureFrame?> capture, bool blue)

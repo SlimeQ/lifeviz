@@ -2,7 +2,7 @@
 
 Open **Scene Banks…** from the Scene Editor or the main context menu to create or load a live scene bank. **Load with Scene Controls** replaces the main view with the first scene and opens the popout. Click scene names or use the Xbox D-pad to switch while the microphone stays active. **F2** shows or hides the popout, and **Unload Bank** returns to the prior scene. See [Live scene bank setup](wiki/Configuration-and-Controls.md#live-scene-banks).
 
-**Sync Crates to Media Library…** pulls hosted ZIPs into a shared local folder. Re-pull to update clips in the current scene or active scene-bank slot. Other scenes use the refreshed files the next time you load them. See [Syncing remote crates](wiki/Importing-Remote-Crates.md).
+**Sync Crates to Media Library…** pulls hosted ZIPs into a shared local folder. Re-pull to update clips in the current scene or active scene-bank slot. Other scenes use the refreshed files the next time you load them. Open a crate's **AutoClip…** options to follow its videos in AutoClips that already use the crate, and choose which clips to omit. See [Syncing remote crates](wiki/Importing-Remote-Crates.md).
 
 **Audio Source → Stream Audio Relay** lets a Discord application stream of LifeViz carry the music LifeViz is reacting to. Discord only captures audio played by the streamed app itself. With an output device as the Audio Source, LifeViz replays the apps playing there from its own process onto a relay device you don't listen to, such as VB-Audio **CABLE Input**. It skips Discord, so the call isn't echoed, and LifeViz's own audio, which already reaches the stream. You hear nothing extra. Windows 11 / 10 build 20348+. See [Streaming Audio Relay](wiki/Streaming-Audio-Relay.md); validate with `--smoke-test stream-audio-relay`.
 
