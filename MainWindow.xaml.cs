@@ -382,9 +382,12 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        var app = Application.Current as App;
+        _sceneBank = app?.StartupSceneBank;
+        _sceneBankOptions = app?.SceneBankOptions ?? new();
         Logger.Initialize();
         FileCaptureService.TempoClock = new SceneTempoClock(this);
-        if (!App.IsSmokeTestMode && !App.IsDiagnosticTestMode && !BackgroundBakeWorker.IsWorker)
+        if (_sceneBank == null && !App.IsSmokeTestMode && !App.IsDiagnosticTestMode && !BackgroundBakeWorker.IsWorker)
         {
             _previousSessionReport = SessionHealth.BeginSession(AppVersionInfo.DisplayVersion);
             _uiStallWatchdog = new UiStallWatchdog(Dispatcher);
@@ -394,8 +397,8 @@ public partial class MainWindow : Window
         _inlineGpuSourceCompositor = new GpuSourceCompositor(this);
         _gpuSimulationGroupCompositor = new GpuSimulationGroupCompositor();
         _inlineGpuPresentationSnapshotter = new GpuPresentationSurfaceSnapshotter();
-        _startupRecoveryTriggered = TryConsumeStartupRecoveryFlag();
-        MarkStartupPending();
+        _startupRecoveryTriggered = _sceneBank == null && TryConsumeStartupRecoveryFlag();
+        if (_sceneBank == null) MarkStartupPending();
 
         _uiThreadLatencyProbe = new UiThreadLatencyProbe(Dispatcher, _frameProfiler);
         _configSaveTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
@@ -404,7 +407,7 @@ public partial class MainWindow : Window
         };
         _configSaveTimer.Tick += ConfigSaveTimer_Tick;
         InitializeComponent();
-        InitializeLiveVjControls();
+        if (_sceneBank == null) InitializeLiveVjControls();
         Closing += BackgroundBakeWindow_Closing;
         StateChanged += MainWindow_StateChanged;
         ApplyVersionIdentity();
@@ -417,7 +420,16 @@ public partial class MainWindow : Window
 
         Loaded += (_, _) =>
         {
-            if ((!App.IsSmokeTestMode || allowFullSmokeStartup) && !BackgroundBakeWorker.IsWorker)
+            if (_sceneBank != null)
+            {
+                LoadConfig();
+                if (!StartSceneBank())
+                {
+                    Dispatcher.BeginInvoke(new Action(() => Application.Current.Shutdown(1)));
+                    return;
+                }
+            }
+            else if ((!App.IsSmokeTestMode || allowFullSmokeStartup) && !BackgroundBakeWorker.IsWorker)
             {
                 var (configLoaded, migrateLegacyEmptyScene) = LoadConfig();
                 EnsureDefaultSceneForStartup(configLoaded, migrateLegacyEmptyScene);
@@ -432,11 +444,14 @@ public partial class MainWindow : Window
             _lastWindowSize = new Size(ActualWidth, ActualHeight);
             _lastClientSize = new Size(Root.ActualWidth, Root.ActualHeight);
             UpdateChromeUi();
-            MarkStartupComplete();
-            if (_previousSessionReport != null)
+            if (_sceneBank == null)
             {
-                Logger.Warn(_previousSessionReport.Replace('\n', ' '));
-                ShowSceneNotice(_previousSessionReport, "LifeViz closed unexpectedly");
+                MarkStartupComplete();
+                if (_previousSessionReport != null)
+                {
+                    Logger.Warn(_previousSessionReport.Replace('\n', ' '));
+                    ShowSceneNotice(_previousSessionReport, "LifeViz closed unexpectedly");
+                }
             }
             Logger.Info(App.IsSmokeTestMode
                 ? "Main window loaded in smoke test mode."
@@ -465,6 +480,7 @@ public partial class MainWindow : Window
 
         _isShuttingDown = true;
         StopLiveVjControls();
+        StopSceneBankController();
         AbortBackgroundBakes();
         DetachRenderLoop();
         _uiThreadLatencyProbe.Stop();
@@ -535,12 +551,12 @@ public partial class MainWindow : Window
         RunShutdownStep("stream audio relay", ShutdownStreamAudioRelay);
         RunShutdownStep("timer cleanup", () =>
         {
-            MarkStartupComplete();
+            if (_sceneBank == null) MarkStartupComplete();
             DisableHighResolutionTimer();
         });
         RunShutdownStep("configuration flush", FlushPendingConfigSave);
         _uiStallWatchdog?.Dispose();
-        SessionHealth.EndSession();
+        if (_sceneBank == null) SessionHealth.EndSession();
 
         Logger.Shutdown();
     }
@@ -705,7 +721,7 @@ public partial class MainWindow : Window
 
     private bool TryBeginWindowDragOrToggleFullscreen(MouseButtonEventArgs e)
     {
-        if (e.ChangedButton != MouseButton.Left)
+        if (_sceneBank != null || e.ChangedButton != MouseButton.Left)
         {
             return false;
         }
@@ -841,6 +857,11 @@ public partial class MainWindow : Window
     private void MainWindow_StateChanged(object? sender, EventArgs e)
     {
         RefreshMinimizedMediaSuspension();
+        if (_resumePreviewAfterSceneBank && WindowState != WindowState.Minimized)
+        {
+            _resumePreviewAfterSceneBank = false;
+            AttachRenderLoop();
+        }
     }
 
     private void ApplyPowerMediaSuspension(bool suspend)
@@ -9654,18 +9675,7 @@ public partial class MainWindow : Window
             double nextFps = Math.Clamp(settings.Framerate, 5, 144);
             bool framerateChanged = Math.Abs(nextFps - _currentFpsFromConfig) > 0.0001;
 
-            _configuredRows = nextRows;
-            _configuredDepth = nextDepth;
-            _currentFpsFromConfig = nextFps;
-            _currentFps = _currentFpsFromConfig;
-            _currentSimulationTargetFps = _currentFpsFromConfig;
-            _lifeOpacity = Math.Clamp(settings.LifeOpacity, 0, 1);
-            _effectiveLifeOpacity = _lifeOpacity;
-            _rgbHueShiftDegrees = NormalizeHueDegrees(settings.RgbHueShiftDegrees);
-            _rgbHueShiftSpeedDegreesPerSecond = Math.Clamp(settings.RgbHueShiftSpeedDegreesPerSecond, -MaxRgbHueShiftSpeedDegreesPerSecond, MaxRgbHueShiftSpeedDegreesPerSecond);
-            _invertComposite = settings.InvertComposite;
-            _passthroughEnabled = settings.Passthrough;
-            _blendMode = ParseBlendModeOrDefault(settings.CompositeBlendMode, _blendMode);
+            SetVisualProjectSettings(settings);
 
             if (dimensionsChanged)
             {
@@ -9688,6 +9698,19 @@ public partial class MainWindow : Window
             UpdateEffectInput();
             SaveConfig();
         });
+    }
+
+    private void SetVisualProjectSettings(LayerEditorProjectSettings settings)
+    {
+        _configuredRows = Math.Clamp(settings.Height, MinRows, MaxRows);
+        _configuredDepth = Math.Clamp(settings.Depth, 3, 96);
+        _currentFpsFromConfig = _currentFps = _currentSimulationTargetFps = Math.Clamp(settings.Framerate, 5, 144);
+        _lifeOpacity = _effectiveLifeOpacity = Math.Clamp(settings.LifeOpacity, 0, 1);
+        _rgbHueShiftDegrees = NormalizeHueDegrees(settings.RgbHueShiftDegrees);
+        _rgbHueShiftSpeedDegreesPerSecond = Math.Clamp(settings.RgbHueShiftSpeedDegreesPerSecond, -MaxRgbHueShiftSpeedDegreesPerSecond, MaxRgbHueShiftSpeedDegreesPerSecond);
+        _invertComposite = settings.InvertComposite;
+        _passthroughEnabled = settings.Passthrough;
+        _blendMode = ParseBlendModeOrDefault(settings.CompositeBlendMode, _blendMode);
     }
 
     internal void GetSimulationLayerSettingsForEditor(out IReadOnlyList<LayerEditorSimulationLayer> simulationLayers)
@@ -12055,7 +12078,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void EnterFullscreen(bool applyConfig = false)
+    private void EnterFullscreen(bool applyConfig = false, SceneBankDisplay? sceneBankDisplay = null)
     {
         if (_isFullscreen)
         {
@@ -12070,13 +12093,17 @@ public partial class MainWindow : Window
         WindowState = WindowState.Normal;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
-
-        var monitorBounds = GetCurrentMonitorBounds();
-        Left = monitorBounds.Left;
-        Top = monitorBounds.Top;
-        Width = monitorBounds.Width;
-        Height = monitorBounds.Height;
+        if (_sceneBank != null) Topmost = true;
         _isFullscreen = true;
+
+        if (sceneBankDisplay == null || !PositionSceneBankWindow(_windowHandle, sceneBankDisplay.Bounds, resize: true))
+        {
+            var monitorBounds = GetCurrentMonitorBounds();
+            Left = monitorBounds.Left;
+            Top = monitorBounds.Top;
+            Width = monitorBounds.Width;
+            Height = monitorBounds.Height;
+        }
         if (!applyConfig)
         {
             SaveConfig();
@@ -20090,7 +20117,7 @@ public partial class MainWindow : Window
             // Apply startup recovery before any heavyweight scene/audio/simulation restore.
             ApplyStartupRecoveryOverridesIfNeeded();
 
-            if (!BackgroundBakeWorker.IsWorker && !string.IsNullOrWhiteSpace(_selectedAudioDeviceId))
+            if (_sceneBank == null && !BackgroundBakeWorker.IsWorker && !string.IsNullOrWhiteSpace(_selectedAudioDeviceId))
             {
                 if (IsVideoStackAudioSelection(_selectedAudioDeviceId))
                 {
@@ -20103,6 +20130,8 @@ public partial class MainWindow : Window
                 }
             }
             _lastAudioReactiveBeatCount = _audioBeatDetector.BeatCount;
+            if (_sceneBank != null) return (configLoaded, migrateLegacyEmptyScene);
+
             UpdateStreamAudioRelay();
 
             _blendMode = ParseBlendModeOrDefault(config.BlendMode, _blendMode);
@@ -20144,9 +20173,12 @@ public partial class MainWindow : Window
         finally
         {
             // Allow saves after the first load attempt so startup events don't clobber existing config.
-            _configReady = !_configLoadBlocked;
-            _configLoadAttempted = true;
-            NotifyNewerSceneRecoveryFile();
+            _configReady = _sceneBank == null && !_configLoadBlocked;
+            if (_sceneBank == null)
+            {
+                _configLoadAttempted = true;
+                NotifyNewerSceneRecoveryFile();
+            }
             if (clearedLegacyGlobalSimulationConfig ||
                 (configLoaded && configSchemaUpgradeNeeded && !migrateLegacyEmptyScene))
             {
@@ -20243,7 +20275,7 @@ public partial class MainWindow : Window
 
     private void SaveConfig()
     {
-        if (BackgroundBakeWorker.IsWorker) return;
+        if (_sceneBank != null || BackgroundBakeWorker.IsWorker) return;
         if (_isShuttingDown) return;
         if (IsAutosaveBlocked)
         {
@@ -21103,12 +21135,13 @@ public partial class MainWindow : Window
         IDictionary<Guid, CaptureSource> existing,
         HashSet<Guid> used,
         IReadOnlyList<WindowHandleInfo> windows,
-        IReadOnlyList<WebcamCaptureService.CameraInfo> webcams)
+        IReadOnlyList<WebcamCaptureService.CameraInfo> webcams,
+        List<CaptureSource>? stagedSources = null)
     {
         var list = new List<CaptureSource>(models.Count);
         foreach (var model in models)
         {
-            var source = BuildSourceFromEditor(model, existing, used, windows, webcams);
+            var source = BuildSourceFromEditor(model, existing, used, windows, webcams, stagedSources);
             if (source != null)
             {
                 list.Add(source);
@@ -21123,15 +21156,19 @@ public partial class MainWindow : Window
         IDictionary<Guid, CaptureSource> existing,
         HashSet<Guid> used,
         IReadOnlyList<WindowHandleInfo> windows,
-        IReadOnlyList<WebcamCaptureService.CameraInfo> webcams)
+        IReadOnlyList<WebcamCaptureService.CameraInfo> webcams,
+        List<CaptureSource>? stagedSources)
     {
         if (!existing.TryGetValue(model.Id, out var source))
         {
             source = CreateSourceFromEditor(model, windows, webcams);
             if (source == null)
             {
+                if (stagedSources != null)
+                    throw new InvalidDataException($"Could not open {model.Kind} source '{model.FilePath ?? model.DisplayName}'.");
                 return null;
             }
+            stagedSources?.Add(source);
         }
 
         used.Add(source.Id);
@@ -21151,7 +21188,7 @@ public partial class MainWindow : Window
 
         if (source.Type == CaptureSource.SourceType.Group)
         {
-            var children = BuildSourcesFromEditor(model.Children, existing, used, windows, webcams);
+            var children = BuildSourcesFromEditor(model.Children, existing, used, windows, webcams, stagedSources);
             source.Children.Clear();
             source.Children.AddRange(children);
         }

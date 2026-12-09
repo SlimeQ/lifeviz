@@ -25,6 +25,9 @@ public partial class App : Application
     /// </summary>
     public static bool CapturePresentedFramesForValidation { get; set; } = true;
 
+    internal SceneBank? StartupSceneBank { get; init; }
+    internal SceneBankLaunchOptions SceneBankOptions { get; init; } = new();
+
     public App()
     {
         // Background-thread failures terminate the process; make sure the reason reaches the log.

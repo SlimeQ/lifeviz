@@ -37,7 +37,7 @@ internal static class Logger
     /// so a crash or forced close leaves evidence; test runs write lifeviz-test.log instead so they
     /// never displace a real session's log.
     /// </summary>
-    public static void Initialize(bool testRun = false)
+    public static void Initialize(bool testRun = false, bool sceneBank = false)
     {
         lock (Sync)
         {
@@ -52,7 +52,7 @@ internal static class Logger
             LogSession? session = null;
             try
             {
-                writer = TryCreateWriter();
+                writer = TryCreateWriter(sceneBank);
                 queue = new BlockingCollection<string>(new ConcurrentQueue<string>(), QueueCapacity);
                 var createdSession = new LogSession(
                     queue,
@@ -371,7 +371,7 @@ internal static class Logger
         }
     }
 
-    private static StreamWriter? TryCreateWriter()
+    private static StreamWriter? TryCreateWriter(bool sceneBank)
     {
         FileStream? stream = null;
         try
@@ -383,8 +383,8 @@ internal static class Logger
             Directory.CreateDirectory(directory);
             string path = BackgroundBakeWorker.IsWorker
                 ? Path.Combine(BackgroundBakeWorker.DirectoryPath!, "worker.log")
-                : Path.Combine(directory, _testRun ? "lifeviz-test.log" : "lifeviz.log");
-            if (!BackgroundBakeWorker.IsWorker && !_testRun) RotateSessionLogs(directory);
+                : Path.Combine(directory, _testRun ? "lifeviz-test.log" : sceneBank ? "scene-bank.log" : "lifeviz.log");
+            if (!BackgroundBakeWorker.IsWorker && !_testRun && !sceneBank) RotateSessionLogs(directory);
             stream = new FileStream(
                 path,
                 FileMode.Create,

@@ -1,5 +1,7 @@
 # LifeViz
 
+**Live scene banks** open from **Open Scene Bank…** in the main context menu. Choose the projection display and optionally open **Scene Controls** to take named scenes live with a click. Press **F2** to show or hide the separate controls window. The first scene opens fullscreen and the microphone stays active across switches. The Xbox D-pad still cycles with Left/Right and returns to the first scene with Down. Command-line launches use `lifeviz.exe --scene-bank "C:\Shows\Heavy House\bank.json"`. See [Live scene bank setup](wiki/Configuration-and-Controls.md#live-scene-banks).
+
 **Sync Crates to Media Library…** pulls hosted ZIPs into a shared local folder. Re-pull to refresh clips at the same paths across scenes; reopen scenes to pick up the new files. See [Syncing remote crates](wiki/Importing-Remote-Crates.md).
 
 **Audio Source → Stream Audio Relay** lets a Discord application stream of LifeViz carry the music LifeViz is reacting to. Discord only captures audio played by the streamed app itself. With an output device as the Audio Source, LifeViz replays the apps playing there from its own process onto a relay device you don't listen to, such as VB-Audio **CABLE Input**. It skips Discord, so the call isn't echoed, and LifeViz's own audio, which already reaches the stream. You hear nothing extra. Windows 11 / 10 build 20348+. See [Streaming Audio Relay](wiki/Streaming-Audio-Relay.md); validate with `--smoke-test stream-audio-relay`.

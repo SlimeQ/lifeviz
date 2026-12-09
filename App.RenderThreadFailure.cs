@@ -34,7 +34,8 @@ public partial class App
             }
             FfmpegProcessManager.Shared.Shutdown(TimeSpan.FromSeconds(3));
             Logger.Shutdown();
-            PreserveRenderFailureLog();
+            if (StartupSceneBank == null)
+                PreserveRenderFailureLog();
 
             if (!SuppressErrorDialogs && ShowRenderFailureMessage(IntPtr.Zero,
                 "Windows stopped LifeViz's graphics rendering thread (0x88980406). This session cannot continue.\n\n" +

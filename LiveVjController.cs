@@ -57,6 +57,8 @@ internal sealed class LiveVjController
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern uint XInputGetState(uint index, out State state);
 
+    internal static ushort? ReadSlot(uint index) => XInputGetState(index, out State state) == 0 ? state.Buttons : null;
+
     // False indicates either no device or one non-armed sample after a device disconnects.
     public bool TryRead(out ushort buttons)
     {
@@ -66,9 +68,9 @@ internal sealed class LiveVjController
         {
             if (_controller >= 0)
             {
-                if (XInputGetState((uint)_controller, out State state) == 0)
+                if (ReadSlot((uint)_controller) is ushort connectedButtons)
                 {
-                    buttons = state.Buttons;
+                    buttons = connectedButtons;
                     return true;
                 }
                 _controller = -1;
@@ -77,9 +79,9 @@ internal sealed class LiveVjController
 
             for (uint i = 0; i < 4; i++)
             {
-                if (XInputGetState(i, out State state) != 0) continue;
+                if (ReadSlot(i) is not ushort candidateButtons) continue;
                 _controller = (int)i;
-                buttons = state.Buttons;
+                buttons = candidateButtons;
                 return true;
             }
         }

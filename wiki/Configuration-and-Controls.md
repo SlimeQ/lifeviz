@@ -1,5 +1,36 @@
 # Configuration & Controls
 
+## Live scene banks
+
+Export each visual using **Save...** in the Scene Editor. Create `bank.json` next to the exports and list the files in show order, starting with the default visual. A one-scene bank works for an entire show. Paths in the bank can be absolute or relative to `bank.json`. The scene exports still reference their own media files, so keep those files available at the saved paths.
+
+```json
+{
+  "scenes": [
+    "Heavy House.lifevizlayers.json",
+    "Kuma Kuma B2B Arekusa.lifevizlayers.json",
+    "NTP x MOS.lifevizlayers.json",
+    "TOK3N.lifevizlayers.json"
+  ]
+}
+```
+
+Use the actual filenames and confirmed set order. In regular LifeViz, right-click the visuals or click **…** in the title bar, then choose **Open Scene Bank…** and select `bank.json`. Choose a **Projection display**, leave **Open Scene Controls** checked if you want the popout, and click **Start Show**. The first scene opens fullscreen. The regular LifeViz window minimizes while the show runs when it is idle and comes back when you end the show.
+
+In **Scene Controls**, click a scene name to take it live immediately. The current scene name updates for both clicks and controller switches. With Windows set to **Extend** across two displays, the popout opens on a different display from the fullscreen visuals. On one display it floats over the visuals until hidden. Click **Hide Controls** or press **F2** while LifeViz has focus. **F2** also reopens it. Click **End Show** in the popout or press **Alt+F4** with the fullscreen window focused to exit the show.
+
+For command-line launch, run `lifeviz.exe --scene-bank "C:\Shows\Heavy House\bank.json"` from the executable's folder. Add `--scene-bank-controls` to open the panel at launch. Without that flag, the command opens the fullscreen visuals and **F2** can still bring up the panel.
+
+| Xbox D-pad | Action |
+| --- | --- |
+| Left | Take the previous scene live. The first wraps to the last. |
+| Right | Take the next scene live. The last wraps to the first. |
+| Down | Return to the first scene. |
+
+Each press takes effect once. If a controller disconnects, the current scene keeps running. Release any held direction and press again after reconnecting.
+
+The bank uses the microphone selected under **Audio Source** in a regular LifeViz session, or the Windows default input if that selection is unavailable. Playback audio from media layers is muted. The show reads the bank and regular scene autosave without writing to them. Failed switches keep the current scene live and report the error in Scene Controls when it is open. Launch and switch errors go to `%APPDATA%\lifeviz\logs\scene-bank.log`.
+
 **Sync Crates to Media Library…** in the output window right-click menu downloads selected ZIPs into one shared local library. It leaves the current scene alone. See [Syncing remote crates](Importing-Remote-Crates.md).
 
 **Update to Latest Release...** opens its confirmation, ready, and error dialogs with the window that opened App Controls. Starting an update from the Scene Editor keeps the prompts on the editor's monitor; main-window updates show them on the main window's monitor. If the initiating editor closes during a download, later prompts fall back to the main window.

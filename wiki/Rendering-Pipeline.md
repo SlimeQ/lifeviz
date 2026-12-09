@@ -1,5 +1,13 @@
 # Rendering Pipeline
 
+## Live scene bank switches
+
+Launch parses the bank and its scene exports into memory. A switch prepares the incoming source stack before replacing the live stack. Failed source preparation keeps the active scene in place. Runtime media starts on demand, so a decoder or camera can take time to deliver its first frame. File, camera, and window sessions that the two scenes share are reused. The switch releases outgoing sessions and detaches the presentation surface from the old simulation textures before disposing displaced GPU engines.
+
+Each scene still supplies its own layer stack, simulation mappings, and project rendering settings. The microphone capture and beat detector run across scene changes. The render loop reevaluates spectrum demand for the incoming mappings using that same input session. All media playback audio is muted in bank mode. See [Live scene banks](Configuration-and-Controls.md#live-scene-banks).
+
+The menu launches the show in its own process and suspends the idle editor preview while it is minimized. The fullscreen projection stays on the selected monitor. The optional Scene Controls window is owned by the projection window and sends scene changes through the same switch path as the controller. Closing the popout leaves presentation and microphone analysis running.
+
 ## Shared live movie and audio clock
 
 Large live H.264/HEVC inputs (above 1920 pixels wide or 1080 high, without alpha) request D3D11VA hardware decoding. CPU frames still feed the existing geometry, libass and BGRA pipeline; the GPU decode path permits two filter workers unless low-contention mode is enabled. A hardware attempt producing no frames retries once in software and disables further attempts for that session. Automatic UHD software decoding gets at most eight codec threads; explicit limits remain authoritative. Offline bakes and alpha decoders retain their existing policies.

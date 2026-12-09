@@ -495,7 +495,7 @@ internal sealed class LayerConfigFile
         return model;
     }
 
-    private static IEnumerable<LayerEditorSource> EnumerateSources(IEnumerable<LayerEditorSource> roots)
+    internal static IEnumerable<LayerEditorSource> EnumerateSources(IEnumerable<LayerEditorSource> roots)
     {
         foreach (var source in roots)
         {
