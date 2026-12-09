@@ -197,68 +197,177 @@
             </Setter>
         </Style>
 
-        <HierarchicalDataTemplate x:Key="SourceTreeTemplate" ItemsSource="{Binding Children}">
-            <Border Margin="0,1,0,1"
-                    Padding="4"
-                    Background="Transparent"
-                    CornerRadius="3">
-                <StackPanel>
-                    <DockPanel LastChildFill="False">
-                        <TextBlock Text="{Binding TreeLabel}"
-                                   FontWeight="SemiBold"
-                                   DockPanel.Dock="Left" />
-                        <TextBlock Text="{Binding KindLabel}"
-                                   Foreground="#9EA4AE"
-                                   FontSize="11"
-                                   DockPanel.Dock="Right" />
-                    </DockPanel>
-                    <TextBlock Text="{Binding Details}"
-                               Foreground="#8E8E8E"
-                               FontSize="11"
-                               TextTrimming="CharacterEllipsis"
-                               Margin="0,2,0,0" />
-                </StackPanel>
-            </Border>
-        </HierarchicalDataTemplate>
-
-        <HierarchicalDataTemplate x:Key="SimulationLayerTemplate" ItemsSource="{Binding Children}">
-            <Border Margin="0,1,0,1"
-                    Padding="4"
-                    Background="Transparent"
-                    CornerRadius="3">
-                <StackPanel>
-                    <DockPanel LastChildFill="False">
-                        <TextBlock Text="{Binding TreeLabel}"
-                                   FontWeight="SemiBold"
-                                   DockPanel.Dock="Left" />
-                        <TextBlock Text="{Binding KindLabel}"
-                                   Foreground="#9EA4AE"
-                                   FontSize="11"
-                                   DockPanel.Dock="Right" />
-                    </DockPanel>
-                    <TextBlock Text="{Binding Details}"
-                               Foreground="#8E8E8E"
-                               FontSize="11"
-                               TextTrimming="CharacterEllipsis"
-                               Margin="0,2,0,0" />
-                </StackPanel>
-            </Border>
-        </HierarchicalDataTemplate>
-
-        <Style x:Key="SourceTreeViewItemStyle" TargetType="TreeViewItem">
-            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
-            <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
-            <Setter Property="Foreground" Value="#F2F2F2" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Padding" Value="0" />
+        <Style x:Key="LayerTreeToggle" TargetType="CheckBox">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Grid Background="Transparent">
+                            <Border x:Name="ToggleBox" Width="14" Height="14" BorderBrush="#717985"
+                                    Background="#191D23" BorderThickness="1" CornerRadius="3" />
+                            <Path x:Name="CheckMark" Data="M 0,3 L 3,6 L 8,0" Stroke="#0E2320" StrokeThickness="1.6"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="ToggleBox" Property="Background" Value="#72C9B9" />
+                                <Setter TargetName="ToggleBox" Property="BorderBrush" Value="#72C9B9" />
+                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ToggleBox" Property="BorderBrush" Value="#DCFFF5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
-        <Style x:Key="SimulationTreeViewItemStyle" TargetType="TreeViewItem">
+        <Style x:Key="LayerTreeIconButton" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Width" Value="25" />
+            <Setter Property="Foreground" Value="#A4B0BD" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="IconBackground" Background="Transparent" CornerRadius="3">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="IconBackground" Property="Background" Value="#3A4B55" />
+                                <Setter Property="Foreground" Value="#FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="LayerTreeRowTemplate">
+            <Grid x:Name="LayerTreeRow" MinHeight="30" Background="Transparent">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="26" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="25" />
+                </Grid.ColumnDefinitions>
+                <CheckBox Style="{StaticResource LayerTreeToggle}" IsChecked="{Binding Enabled, Mode=OneWay}"
+                          Click="LayerTreeToggle_Click" ToolTip="Enable or disable layer (Space)"
+                          AutomationProperties.Name="Layer enabled" />
+                <TextBlock x:Name="LayerTreeName" Grid.Column="1" Text="{Binding TreeLabel}"
+                           FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Background="Transparent" MouseLeftButtonDown="LayerTreeName_MouseLeftButtonDown">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Enabled}" Value="False">
+                                    <Setter Property="Foreground" Value="#A2AAB4" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                    <TextBlock.ToolTip>
+                        <StackPanel MaxWidth="460">
+                            <TextBlock Text="{Binding TreeLabel}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Details}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                        </StackPanel>
+                    </TextBlock.ToolTip>
+                </TextBlock>
+                <TextBox x:Name="LayerTreeNameEditor" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,1,2,1"
+                         Padding="3,1" MaxLength="120" VerticalContentAlignment="Center" Visibility="Collapsed"
+                         AutomationProperties.Name="Layer name" PreviewKeyDown="LayerTreeNameEditor_PreviewKeyDown"
+                         LostKeyboardFocus="LayerTreeNameEditor_LostKeyboardFocus" />
+                <TextBlock x:Name="LayerTreeKind" Grid.Column="2" Text="{Binding KindLabel}" MaxWidth="94" Margin="8,0,4,0"
+                           FontSize="11" Foreground="#A4B0BD" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding KindLabel}" />
+                <Button Grid.Column="3" Style="{StaticResource LayerTreeIconButton}" Click="LayerTreeRename_Click"
+                        ToolTip="Rename layer (F2)" AutomationProperties.Name="Rename layer">
+                    <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </Button>
+            </Grid>
+        </DataTemplate>
+
+        <HierarchicalDataTemplate x:Key="LayerTreeTemplate" ItemsSource="{Binding Children}">
+            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource LayerTreeRowTemplate}"
+                            Focusable="False" HorizontalContentAlignment="Stretch" />
+        </HierarchicalDataTemplate>
+
+        <Style x:Key="LayerTreeItemStyle" TargetType="TreeViewItem">
             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
             <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Foreground" Value="#F2F2F2" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Padding" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TreeViewItem">
+                        <Grid SnapsToDevicePixels="True">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="18" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <ToggleButton x:Name="Expander" Focusable="False"
+                                          IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                          AutomationProperties.Name="Expand or collapse layer">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Grid Background="Transparent">
+                                            <Path x:Name="Chevron" Data="M 0,0 L 4,4 L 0,8" Stroke="#A4B0BD" StrokeThickness="1.4"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Grid>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Chevron" Property="Data" Value="M 0,0 L 4,4 L 8,0" />
+                                            </Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Chevron" Property="Stroke" Value="#FFFFFF" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <Border x:Name="RowBackground" Grid.Column="1" CornerRadius="4" Margin="0,1,0,1"
+                                    BorderThickness="1" Padding="0,0,2,0">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="Transparent" />
+                                        <Setter Property="BorderBrush" Value="Transparent" />
+                                        <Style.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="#232B34" />
+                                            </Trigger>
+                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=TreeViewItem}}" Value="True">
+                                                <Setter Property="Background" Value="#273A42" />
+                                                <Setter Property="BorderBrush" Value="#47766F" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <ContentPresenter ContentSource="Header" HorizontalAlignment="Stretch" />
+                            </Border>
+                            <ItemsPresenter x:Name="ItemsHost" Grid.Column="1" Grid.Row="1" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="False">
+                                <Setter TargetName="ItemsHost" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                            <Trigger Property="HasItems" Value="False">
+                                <Setter TargetName="Expander" Property="Visibility" Value="Hidden" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <DataTemplate x:Key="AnimationTemplate">
@@ -652,12 +761,13 @@
                             Drop="SceneTree_Drop">
                         <TreeView x:Name="SceneTree"
                                   ItemsSource="{Binding Sources}"
-                                  ItemTemplate="{StaticResource SourceTreeTemplate}"
-                                  ItemContainerStyle="{StaticResource SourceTreeViewItemStyle}"
+                                  ItemTemplate="{StaticResource LayerTreeTemplate}"
+                                  ItemContainerStyle="{StaticResource LayerTreeItemStyle}"
                                   Background="Transparent"
                                   BorderThickness="0"
                                   SelectedItemChanged="SceneTree_SelectedItemChanged"
-                                  PreviewKeyDown="SceneTree_PreviewKeyDown"
+                                  PreviewKeyDown="LayerTree_PreviewKeyDown"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                   PreviewMouseLeftButtonDown="SceneTree_PreviewMouseLeftButtonDown"
                                   PreviewMouseLeftButtonUp="SceneTree_ClearDragCandidate"
                                   MouseLeave="SceneTree_ClearDragCandidate"
@@ -908,22 +1018,6 @@
 
                                 <GroupBox Header="Layer Settings">
                                     <StackPanel Margin="8">
-                                        <WrapPanel Margin="0,0,0,8"
-                                                   Visibility="{Binding IsSimulationGroup, Converter={StaticResource BoolToVisibility}}">
-                                            <CheckBox Content="Enabled"
-                                                      Margin="0,0,12,6"
-                                                      IsChecked="{Binding Enabled}"
-                                                      Checked="SimulationGroupEnabled_Changed"
-                                                      Unchecked="SimulationGroupEnabled_Changed" />
-                                            <TextBlock Text="Group Name"
-                                                       VerticalAlignment="Center"
-                                                       Margin="0,0,8,6" />
-                                            <TextBox Text="{Binding DisplayName}"
-                                                     Width="240"
-                                                     Margin="0,0,0,6"
-                                                     TextChanged="GroupName_Changed" />
-                                        </WrapPanel>
-
                                         <WrapPanel Margin="0,0,0,4"
                                                    Visibility="{Binding IsSimulationGroup, Converter={StaticResource BoolToVisibility}}">
                                             <StackPanel Orientation="Horizontal" Margin="0,0,12,6">
@@ -1125,15 +1219,6 @@
                                                       IsChecked="{Binding Mirror}"
                                                       Checked="Mirror_Changed"
                                                       Unchecked="Mirror_Changed" />
-                                            <TextBlock Text="Group Name"
-                                                       VerticalAlignment="Center"
-                                                       Margin="0,0,8,6"
-                                                       Visibility="{Binding IsContainerGroup, Converter={StaticResource BoolToVisibility}}" />
-                                            <TextBox Text="{Binding DisplayName}"
-                                                     Width="240"
-                                                     Margin="0,0,0,6"
-                                                     TextChanged="GroupName_Changed"
-                                                     Visibility="{Binding IsContainerGroup, Converter={StaticResource BoolToVisibility}}" />
                                         </WrapPanel>
 
                                         <CheckBox Content="Layer Switcher (show one child at a time)"
@@ -1544,10 +1629,12 @@
                                                 Padding="4"
                                                 Background="#141414">
                                             <TreeView ItemsSource="{Binding SimulationLayers}"
-                                                      ItemTemplate="{StaticResource SimulationLayerTemplate}"
-                                                      ItemContainerStyle="{StaticResource SimulationTreeViewItemStyle}"
+                                                      ItemTemplate="{StaticResource LayerTreeTemplate}"
+                                                      ItemContainerStyle="{StaticResource LayerTreeItemStyle}"
                                                       Background="Transparent"
                                                       BorderThickness="0"
+                                                      PreviewKeyDown="LayerTree_PreviewKeyDown"
+                                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                                       SelectedItemChanged="SimulationLayerTree_SelectedItemChanged" />
                                         </Border>
 
@@ -1581,22 +1668,10 @@
                                                         </Style>
                                                     </StackPanel.Style>
 
-                                                    <TextBlock Text="Name" />
-                                                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
-                                                             Margin="0,4,0,8"
-                                                             TextChanged="SimulationLayerName_Changed" />
-
                                                     <TextBlock Text="Type" />
                                                     <TextBlock Text="{Binding TypeLabel}"
                                                                Foreground="#A0A0A0"
                                                                Margin="0,4,0,8" />
-
-                                                    <CheckBox x:Name="SelectedSimulationEnabledCheckBox"
-                                                              Content="Enabled"
-                                                              IsChecked="{Binding Enabled}"
-                                                              Margin="0,0,0,8"
-                                                              Checked="SimulationLayerEnabled_Changed"
-                                                              Unchecked="SimulationLayerEnabled_Changed" />
 
                                                     <TextBlock Text="Groups chain their children in order."
                                                                Foreground="#A0A0A0"
@@ -2328,11 +2403,13 @@
                                                     Background="#141414">
                                                 <TreeView x:Name="SimulationLayerTree"
                                                           ItemsSource="{Binding SimulationLayers}"
-                                                          ItemTemplate="{StaticResource SimulationLayerTemplate}"
-                                                          ItemContainerStyle="{StaticResource SimulationTreeViewItemStyle}"
+                                                          ItemTemplate="{StaticResource LayerTreeTemplate}"
+                                                          ItemContainerStyle="{StaticResource LayerTreeItemStyle}"
                                                           Background="Transparent"
                                                           BorderThickness="0"
-                                                          SelectedItemChanged="SimulationLayerTree_SelectedItemChanged" />
+                                                          PreviewKeyDown="LayerTree_PreviewKeyDown"
+                                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                      SelectedItemChanged="SimulationLayerTree_SelectedItemChanged" />
                                             </Border>
 
                                             <WrapPanel Margin="0,8,0,0">
@@ -2436,17 +2513,6 @@
                                                             </Style.Triggers>
                                                         </Style>
                                                     </StackPanel.Style>
-
-                                                    <TextBlock Text="Name" />
-                                                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
-                                                             Margin="0,4,0,8"
-                                                             TextChanged="SimulationLayerName_Changed" />
-
-                                                    <CheckBox Content="Enabled"
-                                                              IsChecked="{Binding Enabled}"
-                                                              Margin="0,0,0,8"
-                                                              Checked="SimulationLayerEnabled_Changed"
-                                                              Unchecked="SimulationLayerEnabled_Changed" />
 
                                                     <TextBlock Text="Groups chain their children in order. The first child samples the incoming surface, and each later child samples the previous child output."
                                                                TextWrapping="Wrap"

@@ -14,6 +14,8 @@ Large live H.264/HEVC inputs (above 1920 pixels wide or 1080 high, without alpha
 
 Duplicated layers have fresh source and animation IDs. File and YouTube copies use per-layer playback sessions so pause, seek, and volume are independent. They still reference the original media paths, and crate pulls refresh each affected session. AutoClip and playlist copies have their own players and keep the authored entries and settings.
 
+Layer enable controls in the Scene Tree feed the existing activation pass. Disabling a parent pauses playback and excludes simulation output in its branch while preserving each child's authored enabled flag. A custom layer name is stored separately from the default label supplied by a media file, playlist, or device.
+
 A Layer Switcher is a layer group that presents one enabled child branch at a time. The live selection gates capture, compositing, source audio, and inline simulations for the other branches. Inactive AutoClip clocks pause and resume on selection. The parent keeps its existing compositing settings and authored children, and switching leaves the microphone, the window, and layers outside the group running. The first enabled child is selected on scene load.
 
 A crate re-pull identifies changed library paths after staging the archives. The open scene releases affected file and clip decoders, retries writes blocked by Windows sharing locks, and reopens those paths with fresh metadata and tempo-loop frames. The rest of the scene and the microphone input continue on their existing sessions.

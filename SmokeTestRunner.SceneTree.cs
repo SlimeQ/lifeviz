@@ -1,0 +1,199 @@
+using System;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace lifeviz;
+
+internal static partial class SmokeTestRunner
+{
+    private static int RunSceneTreeSmokeTest(string? previewPath)
+    {
+        App.IsDiagnosticTestMode = true;
+        var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        Exception? failure = null;
+        app.Startup += (_, _) =>
+        {
+            MainWindow? window = null;
+            try
+            {
+                window = new MainWindow();
+                window.RunSceneTreeChecks(previewPath);
+                Console.WriteLine("Scene Tree smoke passed: row layout, Enter/Escape, source and simulation toggles, draft isolation, all source kinds, and saved custom names.");
+            }
+            catch (Exception ex) { failure = ex; Console.WriteLine(ex); }
+            finally
+            {
+                window?.ShutdownResources();
+                app.Shutdown(failure == null ? 0 : 1);
+            }
+        };
+        int result = app.Run();
+        return failure == null ? result : 1;
+    }
+}
+
+public partial class MainWindow
+{
+    internal void RunSceneTreeChecks(string? previewPath)
+    {
+        string config = Path.Combine(Path.GetTempPath(), $"lifeviz-scene-tree-{Guid.NewGuid():N}.json");
+        _scenePersistenceTestPath = config;
+        _configReady = true;
+        var shared = CaptureSource.CreateGroup("Shared visuals");
+        var plane = CaptureSource.CreateColorPlane(15, 55, 58, "Background wash");
+        shared.Children.Add(plane);
+        var sets = CaptureSource.CreateGroup("DJ sets");
+        sets.SwitchChildren = true;
+        var first = CaptureSource.CreateAutoClip(new FileCaptureService.AutoClipSession([], 2, 5, 0, 0), 2, 5, 0, 0);
+        var second = CaptureSource.CreateAutoClip(new FileCaptureService.AutoClipSession([], 2, 5, 0, 0), 2, 5, 0, 0);
+        second.SetCustomName("Late set with a long name that needs to fit in the scene tree");
+        sets.Children.AddRange([first, second]);
+
+        var simulation = CaptureSource.CreateSimulationGroup("Effects");
+        var sim = new SimulationLayerSpec { Id = Guid.NewGuid(), Name = "Initial Life pattern" };
+        simulation.SimulationLayers.Add(sim);
+        shared.Children.Add(simulation);
+        _sources.AddRange([shared, sets]);
+        ApplySimulationLayersFromSourceStack(fallbackToDefault: false);
+        ApplySourceDecodeActivation();
+
+        var editor = new LayerEditorWindow(this);
+        try
+        {
+            editor.Show();
+            editor.UpdateLayout();
+            editor.ValidateSceneTreeForSmoke(shared.Id, plane.Id, first.Id, simulation.Id, previewPath);
+            Require(first.DisplayName == "Heavy House fallback" && first.Enabled, "The saved AutoClip name was lost after a draft edit.");
+            Require(simulation.SimulationLayers.Single().Name == "Room texture" && !simulation.SimulationLayers.Single().Enabled,
+                "Simulation row changes did not reach the engine.");
+            Require(ReferenceEquals(sets.SelectedSwitchChild, first) && second.Enabled && !second.IsEnabledInScene,
+                "Tree toggles changed the authored state of an inactive switcher child.");
+
+            UpdateAutoClipCrateFiles(first);
+            Require(first.DisplayName == "Heavy House fallback", "A playlist refresh replaced the custom name.");
+            SaveConfig();
+            FlushPendingConfigSave();
+            using var persisted = JsonDocument.Parse(File.ReadAllText(config));
+            var savedClip = persisted.RootElement.GetProperty("Sources")[1].GetProperty("Children")[0];
+            Require(savedClip.GetProperty("CustomName").GetString() == first.DisplayName &&
+                savedClip.GetProperty("Enabled").GetBoolean(), "Autosave did not retain the renamed, enabled clip.");
+            var restored = CaptureSource.CreateAutoClip(new FileCaptureService.AutoClipSession([], 2, 5, 0, 0), 2, 5, 0, 0);
+            try
+            {
+                ApplySourceSettings(restored, savedClip.Deserialize<AppConfig.SourceConfig>()!);
+                Require(restored.DisplayName == "Heavy House fallback", "The renamed AutoClip did not survive autosave restore.");
+            }
+            finally { restored.DisposeAutoClip(); }
+        }
+        finally
+        {
+            editor.Close();
+            _configReady = false;
+            File.Delete(config);
+            File.Delete(config + ".bak");
+        }
+
+        static void Require(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
+    }
+}
+
+public partial class LayerEditorWindow
+{
+    internal void ValidateSceneTreeForSmoke(Guid sharedId, Guid planeId, Guid clipId, Guid simulationId, string? previewPath)
+    {
+        var clip = FindSourceById(_viewModel.Sources, clipId)!;
+        var plane = FindSourceById(_viewModel.Sources, planeId)!;
+        var shared = FindSourceById(_viewModel.Sources, sharedId)!;
+        var simulation = FindSourceById(_viewModel.Sources, simulationId)!;
+        Check(FindLayerTreeRow(SceneTree, clip) != null && FindLayerTreeRow(SceneTree, plane) != null,
+            "Nested source rows did not render.");
+
+        Rename(clip, "  Heavy House fallback  ", Key.Enter);
+        Check(_owner.BuildLayerEditorSources().SelectMany(source => source.Children).Any(source =>
+            source.Id == clipId && source.DisplayName == "Heavy House fallback"), "Enter did not commit the live name.");
+        Rename(clip, "discard this", Key.Escape);
+        Check(clip.DisplayName == "Heavy House fallback", "Escape committed a cancelled edit.");
+
+        Toggle(shared);
+        Check(plane.Enabled && !_owner.BuildLayerEditorSources().Single(source => source.Id == sharedId).Enabled,
+            "Toggling a parent overwrote the child's authored checkbox.");
+        Toggle(shared);
+
+        SetSelectedSource(simulation);
+        UpdateLayout();
+        var effect = simulation.SimulationLayers.Single();
+        Rename(effect, "Room texture", Key.Enter);
+        Toggle(effect);
+        Check(effect.Name == "Room texture" && !effect.Enabled, "Simulation row editing did not work.");
+
+        if (!string.IsNullOrWhiteSpace(previewPath))
+        {
+            SetSelectedSource(clip);
+            UpdateLayout();
+            var bitmap = new RenderTargetBitmap((int)Math.Ceiling(SceneTree.ActualWidth),
+                (int)Math.Ceiling(SceneTree.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(SceneTree);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(bitmap));
+            using var stream = File.Create(previewPath);
+            png.Save(stream);
+        }
+
+        SetLiveModeForSmoke(false);
+        _viewModel.LiveMode = false;
+        Rename(clip, "Draft set name", Key.Enter);
+        Toggle(clip);
+        var live = _owner.BuildLayerEditorSources().SelectMany(source => source.Children).Single(item => item.Id == clipId);
+        Check(clip.DisplayName == "Draft set name" && !clip.Enabled &&
+            live.DisplayName == "Heavy House fallback" && live.Enabled, "Draft row edits affected the live scene.");
+
+        _viewModel.Sources = new ObservableCollection<LayerEditorSource>(
+            Enum.GetValues<LayerEditorSourceKind>().Select(kind =>
+                new LayerEditorSource { Id = Guid.NewGuid(), Kind = kind, DisplayName = kind.ToString() }));
+        UpdateLayout();
+        foreach (var source in _viewModel.Sources)
+            Rename(source, $"Named {source.Kind}", Key.Enter);
+        var project = LayerConfigFile.FromEditorSources(_viewModel.Sources, [], _owner.GetProjectSettingsForEditor());
+        var restored = LayerConfigFile.Parse(JsonSerializer.Serialize(project)).ToEditorSources();
+        Check(Enum.GetValues<LayerEditorSourceKind>().All(kind => restored.Any(layer =>
+            layer.Kind == kind && layer.CustomName == $"Named {kind}" && layer.TreeLabel == layer.CustomName)),
+            "A source type lost its custom name in scene save/load.");
+
+        void Rename(object model, string name, Key key)
+        {
+            var row = FindLayerTreeRow(this, model) ?? throw new InvalidOperationException("Rename row is missing.");
+            row.Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var input = row.Children.OfType<TextBox>().Single();
+            Check(input.Visibility == Visibility.Visible, "The rename button did not open inline editing.");
+            input.Text = name;
+            var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(input), 0, key)
+            {
+                RoutedEvent = Keyboard.PreviewKeyDownEvent
+            };
+            input.RaiseEvent(args);
+            Check(args.Handled && input.Visibility == Visibility.Collapsed, "The rename editor did not finish on Enter or Escape.");
+        }
+
+        void Toggle(object model)
+        {
+            var row = FindLayerTreeRow(this, model) ?? throw new InvalidOperationException("Toggle row is missing.");
+            row.Children.OfType<CheckBox>().Single().RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        }
+
+        static void Check(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
+    }
+}

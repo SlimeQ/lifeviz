@@ -221,6 +221,7 @@ internal static partial class SmokeTestRunner
                 "starter-project" => RunStartupSmokeTest(testNewProject: true),
                 "startup-recovery" => RunStartupRecoverySmokeTest(),
                 "config-save-coalescing" => RunConfigSaveCoalescingSmokeTest(),
+                "scene-tree" => RunSceneTreeSmokeTest(explicitSmokePath),
                 "scene-persistence" => RunScenePersistenceSmokeTest(),
                 "scene-package" => RunScenePackageSmokeTest(),
                 "webcam-devices" => RunWebcamDevicesSmokeTest(),

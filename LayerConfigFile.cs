@@ -183,6 +183,7 @@ internal sealed class LayerConfigFile
             FilePath = DefaultScene.PortableMediaPath(source.FilePath),
             Color = source.IsColorPlane ? source.ColorHex : null,
             DisplayName = source.DisplayName,
+            CustomName = source.CustomName,
             BlendMode = source.BlendMode,
             FitMode = source.FitMode,
             Opacity = source.Opacity,
@@ -317,7 +318,10 @@ internal sealed class LayerConfigFile
         var copy = ToEditorSource(FromEditorSource(source), source.Parent, duplicate: true);
         CopyEditorContext(source, copy);
         if (copy.IsGroup || copy.IsSimulationGroup)
+        {
             copy.DisplayName = $"{source.TreeLabel} Copy";
+            if (copy.CustomName != null) copy.CustomName = copy.DisplayName;
+        }
         return copy;
 
         static void CopyEditorContext(LayerEditorSource original, LayerEditorSource duplicate)
@@ -340,7 +344,8 @@ internal sealed class LayerConfigFile
             SwitchChildren = kind == LayerEditorSourceKind.Group && config.SwitchChildren,
             IndependentFilePlayback = config.IndependentFilePlayback ||
                 (duplicate && kind is (LayerEditorSourceKind.File or LayerEditorSourceKind.Youtube)),
-            DisplayName = config.DisplayName ?? string.Empty,
+            DisplayName = config.CustomName ?? config.DisplayName ?? string.Empty,
+            CustomName = config.CustomName,
             WindowTitle = config.WindowTitle,
             WebcamId = config.WebcamId,
             FilePath = DefaultScene.ResolveMediaPath(config.FilePath),
@@ -750,6 +755,7 @@ internal sealed class LayerConfigSource
     public string? Color { get; set; } = "#000000";
     public List<string> FilePaths { get; set; } = new();
     public string? DisplayName { get; set; }
+    public string? CustomName { get; set; }
     public string? BlendMode { get; set; }
     public string? FitMode { get; set; }
     public double Opacity { get; set; } = 1.0;

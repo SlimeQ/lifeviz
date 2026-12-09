@@ -7651,12 +7651,8 @@ public partial class MainWindow : Window
             }
         }
 
-        MenuItem? renameItem = null;
-        if (source.Type == CaptureSource.SourceType.Group)
-        {
-            renameItem = new MenuItem { Header = "Rename Group..." };
-            renameItem.Click += (_, _) => RenameLayerGroup(source);
-        }
+        var renameItem = new MenuItem { Header = "Rename Layer..." };
+        renameItem.Click += (_, _) => RenameLayerFromMenu(source);
 
         var primaryItem = new MenuItem
         {
@@ -7944,10 +7940,7 @@ public partial class MainWindow : Window
         {
             sourceItem.Items.Add(videoAudioVolumeItem);
         }
-        if (renameItem != null)
-        {
-            sourceItem.Items.Add(renameItem);
-        }
+        sourceItem.Items.Add(renameItem);
         sourceItem.Items.Add(primaryItem);
         sourceItem.Items.Add(moveUpItem);
         sourceItem.Items.Add(moveDownItem);
@@ -7969,6 +7962,7 @@ public partial class MainWindow : Window
     private static string BuildSourceLabel(CaptureSource source, int index, bool isTopLevel)
     {
         string prefix = isTopLevel ? $"{index + 1}. " : string.Empty;
+        if (source.CustomName != null) return prefix + source.CustomName;
         return source.Type switch
         {
             CaptureSource.SourceType.Webcam => $"{prefix}Camera: {source.DisplayName}",
@@ -8681,28 +8675,12 @@ public partial class MainWindow : Window
         NotifyLayerEditorSourcesChanged();
     }
 
-    private void RenameLayerGroup(CaptureSource source)
+    private void RenameLayerFromMenu(CaptureSource source)
     {
-        if (source.Type != CaptureSource.SourceType.Group)
-        {
-            return;
-        }
-
-        string? updated = PromptForText("Group Name", source.DisplayName, 60);
-        if (string.IsNullOrWhiteSpace(updated))
-        {
-            return;
-        }
-
-        if (string.Equals(updated, source.DisplayName, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        source.SetDisplayName(updated);
-        Logger.Info($"Layer group renamed: {updated}");
-        RebuildSourcesMenu();
-        SaveConfig();
+        string? updated = PromptForText("Layer Name", source.DisplayName, 120);
+        if (string.IsNullOrWhiteSpace(updated)) return;
+        UpdateSourceDisplayName(source.Id, updated);
+        NotifyLayerEditorSourcesChanged();
     }
 
     private void RestartVideoSource(CaptureSource source)
@@ -9112,7 +9090,7 @@ public partial class MainWindow : Window
                 Id = source.Id,
                 Kind = LayerEditorSimulationItemKind.Group,
                 Name = source.DisplayName,
-                Enabled = source.IsEnabledInScene,
+                Enabled = IsSourceEffectivelyEnabled(source.Id),
                 Children = source.SimulationLayers
                     .Select(CloneSimulationLayerSpec)
                     .ToList()
@@ -9859,48 +9837,21 @@ public partial class MainWindow : Window
         });
     }
 
-    internal void UpdateGroupName(Guid sourceId, string displayName)
+    internal void UpdateSourceDisplayName(Guid sourceId, string name)
     {
+        if (string.IsNullOrWhiteSpace(name)) return;
         RunWithoutLayerEditorRefresh(() =>
         {
             var source = FindSourceById(sourceId);
-            if (source == null || source.Type != CaptureSource.SourceType.Group)
-            {
-                return;
-            }
-
-            source.SetDisplayName(string.IsNullOrWhiteSpace(displayName) ? "Layer Group" : displayName);
-            SaveConfig();
-        });
-    }
-
-    internal void UpdateSourceDisplayName(Guid sourceId, string displayName)
-    {
-        RunWithoutLayerEditorRefresh(() =>
-        {
-            var source = FindSourceById(sourceId);
-            if (source == null)
-            {
-                return;
-            }
-
-            string fallbackName = source.Type switch
-            {
-                CaptureSource.SourceType.Group => "Layer Group",
-                CaptureSource.SourceType.SimGroup => "Sim Group",
-                _ => source.DisplayName
-            };
-
-            source.SetDisplayName(string.IsNullOrWhiteSpace(displayName) ? fallbackName : displayName);
+            if (source == null || string.Equals(source.DisplayName, name.Trim(), StringComparison.Ordinal)) return;
+            source.SetCustomName(name);
             if (source.Type == CaptureSource.SourceType.SimGroup)
-            {
                 ApplySimulationLayersFromSourceStack(fallbackToDefault: false);
-                RenderFrame();
-            }
-
             SaveConfig();
+            RebuildSourcesMenu();
         });
     }
+
 
     internal void UpdateSourceEnabled(Guid sourceId, bool enabled)
     {
@@ -9912,14 +9863,14 @@ public partial class MainWindow : Window
                 return;
             }
 
+            if (source.Enabled == enabled) return;
             source.Enabled = enabled;
-            if (source.Type == CaptureSource.SourceType.SimGroup)
-            {
+            if (source.Type == CaptureSource.SourceType.SimGroup ||
+                EnumerateSources(source.Children).Any(child => child.Type == CaptureSource.SourceType.SimGroup))
                 ApplySimulationLayersFromSourceStack(fallbackToDefault: false);
-            }
 
             ApplySourceDecodeActivation();
-            RenderFrame();
+            ResetFramePumpCadence(scheduleImmediate: true);
             SaveConfig();
         });
     }
@@ -20834,6 +20785,7 @@ public partial class MainWindow : Window
                     ? FormatHexColor(source.ColorPlaneR, source.ColorPlaneG, source.ColorPlaneB)
                     : null,
                 DisplayName = source.DisplayName,
+                CustomName = source.CustomName,
                 BlendMode = source.BlendMode.ToString(),
                 FitMode = source.FitMode.ToString(),
                 Opacity = source.Opacity,
@@ -20997,6 +20949,7 @@ public partial class MainWindow : Window
                 SwitchChildren = source.SwitchChildren,
                 IndependentFilePlayback = source.IndependentFilePlayback,
                 DisplayName = source.DisplayName,
+                CustomName = source.CustomName,
                 WindowTitle = source.Window?.Title,
                 WindowHandle = source.Window?.Handle,
                 WebcamId = source.WebcamId,
@@ -21436,6 +21389,7 @@ public partial class MainWindow : Window
         }
 
         ApplySourceTempoSync(source);
+        source.SetCustomName(model.CustomName);
 
         if (source.Type == CaptureSource.SourceType.Group || source.Type == CaptureSource.SourceType.SimGroup)
         {
@@ -21777,6 +21731,7 @@ public partial class MainWindow : Window
     private void ApplySourceSettings(CaptureSource source, AppConfig.SourceConfig config)
     {
         source.Enabled = config.Enabled;
+        source.SetCustomName(config.CustomName);
         source.SwitchChildren = source.Type == CaptureSource.SourceType.Group && config.SwitchChildren;
         source.BlendMode = ParseBlendModeOrDefault(config.BlendMode, source.BlendMode);
 
@@ -22006,6 +21961,7 @@ public partial class MainWindow : Window
             public string? Color { get; set; } = "#000000";
             public List<string> FilePaths { get; set; } = new();
             public string? DisplayName { get; set; }
+            public string? CustomName { get; set; }
             public string BlendMode { get; set; } = MainWindow.BlendMode.Additive.ToString();
             public string FitMode { get; set; } = lifeviz.FitMode.Fill.ToString();
             public double Opacity { get; set; } = 1.0;
@@ -22130,7 +22086,7 @@ public partial class MainWindow : Window
             Window = window;
             WebcamId = webcamId;
             FilePath = filePath;
-            DisplayName = displayName;
+            _defaultDisplayName = displayName;
             FileWidth = fileWidth;
             FileHeight = fileHeight;
         }
@@ -22216,7 +22172,9 @@ public partial class MainWindow : Window
         public List<string> FilePaths { get; } = new();
         public FileCaptureService.VideoSequenceSession? VideoSequence { get; private set; }
         public FileCaptureService.AutoClipSession? AutoClip { get; private set; }
-        public string DisplayName { get; private set; }
+        private string _defaultDisplayName;
+        public string DisplayName => CustomName ?? _defaultDisplayName;
+        public string? CustomName { get; private set; }
         public List<CaptureSource> Children { get; } = new();
         public List<SimulationLayerSpec> SimulationLayers { get; } = new();
         public List<LayerAnimation> Animations { get; } = new();
@@ -22292,10 +22250,13 @@ public partial class MainWindow : Window
 
         public void SetDisplayName(string displayName)
         {
-            DisplayName = string.IsNullOrWhiteSpace(displayName)
+            _defaultDisplayName = string.IsNullOrWhiteSpace(displayName)
                 ? (Type == SourceType.SimGroup ? "Sim Group" : "Layer Group")
                 : displayName.Trim();
         }
+
+        public void SetCustomName(string? name) =>
+            CustomName = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
 
         public void SetColorPlaneColor(byte r, byte g, byte b)
         {

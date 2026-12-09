@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -214,7 +215,7 @@ public partial class LayerEditorWindow : Window
 
         var before = _owner.GetSimulationLayerCountsForSmoke();
         bool targetState = !selectedLayer.Enabled;
-        SelectedSimulationEnabledCheckBox.IsChecked = targetState;
+        SetTreeLayerEnabled(selectedLayer, targetState);
         Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
 
         var after = _owner.GetSimulationLayerCountsForSmoke();
@@ -334,7 +335,7 @@ public partial class LayerEditorWindow : Window
 
     private void RefreshFromSources(Guid? preferredSelectionId = null)
     {
-        var expandedIds = CollectExpandedIds(_viewModel.Sources);
+        var expansion = EnumerateSources(_viewModel.Sources).ToDictionary(layer => layer.Id, layer => layer.IsExpanded);
         var selectedSimulationLayerIds = CollectSelectedSimulationLayerIds(_viewModel.Sources);
         Guid? selectedId = preferredSelectionId ?? _viewModel.SelectedSource?.Id;
 
@@ -342,7 +343,10 @@ public partial class LayerEditorWindow : Window
         try
         {
             var sources = _owner.BuildLayerEditorSources();
-            ApplyExpandedState(sources, expandedIds);
+            foreach (var source in EnumerateSources(sources))
+            {
+                if (expansion.TryGetValue(source.Id, out bool expanded)) source.IsExpanded = expanded;
+            }
             ApplySelectedSimulationLayerState(sources, selectedSimulationLayerIds);
             _viewModel.Sources = new ObservableCollection<LayerEditorSource>(sources);
 
@@ -385,27 +389,6 @@ public partial class LayerEditorWindow : Window
         _viewModel.GlobalSimulationLifeOpacity = projectSettings.LifeOpacity;
     }
 
-    private static HashSet<Guid> CollectExpandedIds(IEnumerable<LayerEditorSource> roots)
-    {
-        var ids = new HashSet<Guid>();
-        foreach (var source in EnumerateSources(roots))
-        {
-            if (source.IsExpanded)
-            {
-                ids.Add(source.Id);
-            }
-        }
-
-        return ids;
-    }
-
-    private static void ApplyExpandedState(IEnumerable<LayerEditorSource> roots, ISet<Guid> expandedIds)
-    {
-        foreach (var source in EnumerateSources(roots))
-        {
-            source.IsExpanded = expandedIds.Contains(source.Id);
-        }
-    }
 
     private static Dictionary<Guid, Guid> CollectSelectedSimulationLayerIds(IEnumerable<LayerEditorSource> roots)
     {
@@ -1361,21 +1344,6 @@ public partial class LayerEditorWindow : Window
         }
     }
 
-    private void SimulationLayerName_Changed(object sender, TextChangedEventArgs e)
-    {
-        if (ShouldApplyLive())
-        {
-            ApplySimulationLayerSettingsLive();
-        }
-    }
-
-    private void SimulationLayerEnabled_Changed(object sender, RoutedEventArgs e)
-    {
-        if (ShouldApplyLive())
-        {
-            ApplySimulationLayerSettingsLive();
-        }
-    }
 
     private void SimulationLayerInputFunction_Changed(object sender, SelectionChangedEventArgs e)
     {
@@ -1833,37 +1801,6 @@ public partial class LayerEditorWindow : Window
         }
     }
 
-    private void GroupName_Changed(object sender, TextChangedEventArgs e)
-    {
-        if (!ShouldApplyLive())
-        {
-            return;
-        }
-
-        var source = ResolveSourceContext(sender);
-        if (source != null)
-        {
-            if (source.Kind == LayerEditorSourceKind.Group)
-            {
-                _owner.UpdateGroupName(source.Id, source.DisplayName);
-                return;
-            }
-
-            _owner.UpdateSourceDisplayName(source.Id, source.DisplayName);
-        }
-    }
-
-    private void SimulationGroupEnabled_Changed(object sender, RoutedEventArgs e)
-    {
-        if (ShouldApplyLive())
-        {
-            var source = ResolveSourceContext(sender);
-            if (source != null)
-            {
-                _owner.UpdateSourceEnabled(source.Id, source.Enabled);
-            }
-        }
-    }
 
     private void MakePrimary_Click(object sender, RoutedEventArgs e)
     {
@@ -1914,14 +1851,6 @@ public partial class LayerEditorWindow : Window
         }
     }
 
-    private void SceneTree_PreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.D || Keyboard.Modifiers != ModifierKeys.Control || _viewModel.SelectedSource == null)
-            return;
-
-        e.Handled = true;
-        if (!e.IsRepeat) DuplicateLayer(_viewModel.SelectedSource);
-    }
 
     private void DuplicateSource_Click(object sender, RoutedEventArgs e)
     {
@@ -2811,8 +2740,12 @@ public partial class LayerEditorWindow : Window
 
     private void SceneTree_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        _draggedSource = null;
+        if (e.OriginalSource is not DependencyObject origin ||
+            FindAncestor<ButtonBase>(origin) != null || FindAncestor<TextBoxBase>(origin) != null)
+            return;
         _dragStartPoint = e.GetPosition(SceneTree);
-        _draggedSource = FindAncestor<TreeViewItem>(e.OriginalSource as DependencyObject)?.DataContext as LayerEditorSource;
+        _draggedSource = FindAncestor<TreeViewItem>(origin)?.DataContext as LayerEditorSource;
     }
 
     private void SceneTree_PreviewMouseMove(object sender, MouseEventArgs e)
@@ -2973,7 +2906,9 @@ public partial class LayerEditorWindow : Window
                 return typed;
             }
 
-            current = VisualTreeHelper.GetParent(current);
+            current = current is ContentElement content
+                ? ContentOperations.GetParent(content) ?? (content as FrameworkContentElement)?.Parent
+                : VisualTreeHelper.GetParent(current);
         }
 
         return null;

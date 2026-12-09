@@ -34,7 +34,7 @@ public partial class MainWindow
         public void SetWebcamDevice(string? webcamId, string name)
         {
             WebcamId = string.IsNullOrWhiteSpace(webcamId) ? null : webcamId;
-            DisplayName = string.IsNullOrWhiteSpace(webcamId) ? AnyWebcamName : name;
+            SetDisplayName(string.IsNullOrWhiteSpace(webcamId) ? AnyWebcamName : name);
         }
     }
 

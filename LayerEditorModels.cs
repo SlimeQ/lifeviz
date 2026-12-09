@@ -620,6 +620,8 @@ internal sealed class LayerEditorSource : LayerEditorNotify
         }
     }
 
+    public string? CustomName { get; set; }
+
     public string? WindowTitle
     {
         get => _windowTitle;
@@ -692,7 +694,7 @@ internal sealed class LayerEditorSource : LayerEditorNotify
     public void ReplaceFile(string path)
     {
         FilePath = path;
-        DisplayName = Path.GetFileName(path);
+        DisplayName = CustomName ?? Path.GetFileName(path);
     }
 
     public List<string> FilePaths { get; } = new();

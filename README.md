@@ -2,6 +2,8 @@
 
 Open **Scene Banks…** from the Scene Editor or the main context menu to create or load a live scene bank. **Load with Scene Controls** replaces the main view with the first scene and opens the popout. Click scene names or use the Xbox D-pad to switch while the microphone stays active. **F2** shows or hides the popout, and **Unload Bank** returns to the prior scene. See [Live scene bank setup](wiki/Configuration-and-Controls.md#live-scene-banks).
 
+**Scene Tree** rows have a checkbox and a rename button for every layer. Press **F2** to rename, **Enter** to save, **Esc** to cancel, or **Space** to toggle the selected row. See [Edit layers in the tree](wiki/Configuration-and-Controls.md#edit-layers-in-the-tree).
+
 **Duplicate Layer** copies a selected layer or an entire group with its settings intact. Click it below the Scene Tree or press **Ctrl+D** with the tree focused. See [Duplicate a layer](wiki/Configuration-and-Controls.md#duplicate-a-layer).
 
 **Layer Switcher** keeps multiple DJ AutoClips in one scene. Put them in a group, enable Layer Switcher, and cycle its enabled children with **Ctrl+Shift+Left/Right** or the Xbox bumpers while shared layers and microphone input keep running. See [Live layer switching](wiki/Configuration-and-Controls.md#live-layer-switching).
@@ -113,7 +115,7 @@ Background bakes again use the earlier exporter's above-normal process and rende
 
 Background-bake progress now travels over a bounded process pipe, so a locked progress file cannot abort a video. Failed jobs retain their scene/request and worker log, accessible through **Open diagnostics** in the bake queue.
 
-To change the media on an existing file layer, select it in the Layer Editor and click **Replace File...** below the current path. The layer name updates to the selected filename while its position, settings, and animations stay intact. Live mode updates immediately; draft mode waits for **Apply**. Validate with `dotnet bin\Debug\net9.0-windows\lifeviz.dll --smoke-test file-replacement` after a Debug build. See [Configuration & Controls](wiki/Configuration-and-Controls.md).
+To change the media on an existing file layer, select it in the Layer Editor and click **Replace File...** below the current path. Automatically named layers adopt the selected filename. Custom names, position, settings, and animations stay with the layer. Live mode updates immediately; draft mode waits for **Apply**. Validate with `dotnet bin\Debug\net9.0-windows\lifeviz.dll --smoke-test file-replacement` after a Debug build. See [Configuration & Controls](wiki/Configuration-and-Controls.md).
 
 Bake fixed-duration videos in the background and queue the next scene while editing. Validate the workflow with `dotnet bin\Debug\net9.0-windows\lifeviz.dll --smoke-test background-bake` after a Debug build. The test runs real queued workers and checks scene isolation, output timing, cancellation, failure continuation, and editor responsiveness. The regular installer includes this feature without additional setup; see [Background Baking](wiki/Background-Baking.md).
 

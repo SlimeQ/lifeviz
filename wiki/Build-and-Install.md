@@ -1,5 +1,9 @@
 # Build & Install
 
+## Validate the Scene Tree
+
+After `dotnet build -c Release`, run `dotnet .\bin\Release\net9.0-windows\lifeviz.dll --smoke-test scene-tree`. The smoke opens an isolated editor and checks nested rows, Enter and Escape, live and draft changes, simulation toggles, and name round-trips for every source type. Pass an optional PNG path after `scene-tree` to save a preview of the rows.
+
 ## Validate a live scene bank
 
 After `dotnet build -c Release`, run the scene-bank smoke test:
