@@ -4,7 +4,7 @@ Use **Visibility Group** to alternate several visuals while a background and log
 
 ## Movie, short loops, and long clips
 
-Create this stack in back-to-front rendering order. Keep these five layers at the same scene-tree level; a normal Layer Group is unnecessary.
+Create this stack in back-to-front rendering order. You can place the clips in separate Layer Groups or put the DJ clips inside a Layer Switcher.
 
 | Layer | Blend | Visibility Group | Takeover |
 | --- | --- | --- | --- |
@@ -34,9 +34,9 @@ The long clip fades in while the other group members fade out, and the reverse h
 
 Hidden layers **keep playing**, including their decoders, short-clip schedules, and animations. Returning to the movie shows wherever playback has reached. Visibility groups do not change audio routing or audio analysis; use Play Audio and the existing volume controls independently. This choice favors continuous playback and does not save decoding work while layers are hidden.
 
-Names are trimmed and matched without case sensitivity. A blank name is independent. Names apply only among siblings at the same scene-tree level, so separate Layer Groups can reuse a name. A Layer Group can itself be a fallback member, hiding its composite output. Sim Group output does not expose this control; keep it independent or put it inside a fallback Layer Group when appropriate.
+Names are trimmed and matched without case sensitivity across the current scene. Give each independent takeover a distinct name. A blank name leaves the layer independent. For a show with a takeover AutoClip and a separate Layer Switcher, use the same name on the takeover and each DJ's fallback AutoClip. A Layer Group can also fade its whole composite. If it and its descendants use the same name, that fade applies once. Groups containing an active takeover stay visible so the controller itself can still be seen. A Sim Group can fade as part of an enclosing fallback Layer Group.
 
-Takeover starts only with a published frame. Empty, disabled, failed, and delaying AutoClips release the fallback. A temporarily retained published frame follows the existing AutoClip handoff envelope. With no delay, consecutive clips can keep control continuously. Give the long AutoClip a nonzero delay to spend time in the fallback scene.
+Takeover starts only with a published frame. Empty, disabled, failed, and delaying AutoClips release the fallback. An AutoClip in a disabled parent group or an inactive Layer Switcher branch also releases it. A temporarily retained published frame follows the existing AutoClip handoff envelope. With no delay, consecutive clips can keep control continuously. Give the long AutoClip a nonzero delay to spend time in the fallback scene.
 
 For predictable alternation, put all long videos in one takeover AutoClip. If multiple takeover AutoClips share a group and overlap, they remain visible together in their normal stack order; ordinary members follow the strongest active takeover fade. Takeover layers never hide each other, so there is no circular suppression.
 

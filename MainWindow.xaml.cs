@@ -11613,11 +11613,52 @@ public partial class MainWindow : Window
         return CaptureSourceList(sources, animationTime, ref ignoredRemovedFailedMedia);
     }
 
-    private bool CaptureSourceList(
+    private bool CaptureSourceList(List<CaptureSource> sources, double animationTime, ref bool removedFailedMedia)
+    {
+        bool removedAny = CaptureSourceFrames(sources, animationTime, ref removedFailedMedia);
+        UpdateVisibilityGroups(sources);
+        CompositeCapturedGroups(sources, animationTime);
+        return removedAny;
+    }
+
+    private void CompositeCapturedGroups(List<CaptureSource> sources, double animationTime)
+    {
+        foreach (var source in sources)
+        {
+            if (source.Type != CaptureSource.SourceType.Group || !source.IsEnabledInScene ||
+                (source.UsePinnedFrameForSmoke && source.LastFrame != null))
+                continue;
+
+            CompositeCapturedGroups(source.Children, animationTime);
+            var groupDownscaled = source.CompositeDownscaledBuffer;
+            long groupCompositeStamp = BeginProfileStamp();
+            var groupComposite = BuildCompositeFrame(source.Children, ref groupDownscaled, useEngineDimensions: false, animationTime,
+                preserveGroupCoverage: true);
+            EndProfileStamp("capture_group_composite_ms", groupCompositeStamp);
+            source.CompositeDownscaledBuffer = groupDownscaled;
+            if (groupComposite == null)
+            {
+                source.LastFrame = null;
+                continue;
+            }
+
+            source.LastFrame = new SourceFrame(groupComposite.Downscaled, groupComposite.DownscaledWidth, groupComposite.DownscaledHeight,
+                null, groupComposite.DownscaledWidth, groupComposite.DownscaledHeight);
+            source.HasError = false;
+            source.MissedFrames = 0;
+            if (!source.FirstFrameReceived)
+            {
+                _primaryAspectRefreshPending = true;
+                source.FirstFrameReceived = true;
+                Logger.Info($"Layer group composite ready: {source.DisplayName}");
+            }
+        }
+    }
+
+    private bool CaptureSourceFrames(
         List<CaptureSource> sources,
         double animationTime,
-        ref bool removedFailedMedia,
-        bool preserveGroupCoverage = false)
+        ref bool removedFailedMedia)
     {
         bool removedAny = false;
         List<CaptureSource>? removed = null;
@@ -11665,36 +11706,7 @@ public partial class MainWindow : Window
 
             if (source.Type == CaptureSource.SourceType.Group)
             {
-                const bool childCoverage = true; // Child blending is independent of the outer blend.
-                if (source.Children.Count > 0)
-                {
-                    removedAny |= CaptureSourceList(source.Children, animationTime, ref removedFailedMedia, childCoverage);
-                }
-
-                var groupDownscaled = source.CompositeDownscaledBuffer;
-                long groupCompositeStamp = BeginProfileStamp();
-                var groupComposite = BuildCompositeFrame(source.Children, ref groupDownscaled, useEngineDimensions: false, animationTime,
-                    preserveGroupCoverage: childCoverage);
-                EndProfileStamp("capture_group_composite_ms", groupCompositeStamp);
-                source.CompositeDownscaledBuffer = groupDownscaled;
-                if (groupComposite != null)
-                {
-                    source.LastFrame = new SourceFrame(groupComposite.Downscaled, groupComposite.DownscaledWidth, groupComposite.DownscaledHeight,
-                        null, groupComposite.DownscaledWidth, groupComposite.DownscaledHeight);
-                    source.HasError = false;
-                    source.MissedFrames = 0;
-                    if (!source.FirstFrameReceived)
-                    {
-                        _primaryAspectRefreshPending = true;
-                        source.FirstFrameReceived = true;
-                        Logger.Info($"Layer group composite ready: {source.DisplayName}");
-                    }
-                }
-                else
-                {
-                    source.LastFrame = null;
-                }
-
+                removedAny |= CaptureSourceFrames(source.Children, animationTime, ref removedFailedMedia);
                 continue;
             }
 
@@ -14639,7 +14651,6 @@ public partial class MainWindow : Window
     private CompositeFrame? BuildCompositeFrame(List<CaptureSource> sources, ref byte[]? downscaledBuffer, bool useEngineDimensions,
         double animationTime, bool includeCpuReadback = true, bool preserveGroupCoverage = false)
     {
-        UpdateVisibilityGroups(sources);
         return _renderBackend.BuildCompositeFrame(sources, ref downscaledBuffer, useEngineDimensions, animationTime, includeCpuReadback, preserveGroupCoverage);
     }
 
@@ -14726,7 +14737,6 @@ public partial class MainWindow : Window
             : _nestedInlineGpuSourceCompositors[groupDepth - 1];
         if (!compositor.IsAvailable) return null;
 
-        UpdateVisibilityGroups(sources);
         if (sources.Count == 0)
         {
             return null;
@@ -14950,7 +14960,6 @@ public partial class MainWindow : Window
         ref int steppedPassCount,
         bool preserveGroupCoverage = false)
     {
-        UpdateVisibilityGroups(sources);
         if (sources.Count == 0)
         {
             return null;

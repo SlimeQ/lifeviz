@@ -44,7 +44,18 @@ public partial class MainWindow
             longClip.FitMode = FitMode.Stretch;
             var logo = CaptureSource.CreateColorPlane(0, 0, 40, "Logo stand-in");
             logo.Opacity = 0.25;
-            var stack = new List<CaptureSource> { background, movie, shortClip, longClip, logo };
+            var foreground = CaptureSource.CreateGroup("Foreground");
+            foreground.VisibilityGroup = "SHOW"; // The controller's group must stay visible.
+            var djLoops = CaptureSource.CreateGroup("DJ loops");
+            djLoops.SwitchChildren = true;
+            djLoops.Children.Add(shortClip);
+            foreground.Children.AddRange([longClip, djLoops]);
+            var stack = new List<CaptureSource> { background, movie, foreground, logo };
+            // Keep the test pattern transparent, while FFmpeg supplies the actual
+            // decoder status and clip envelope for each offline tick.
+            longClip.UsePinnedFrameForSmoke = true;
+            var transparent = new SourceFrame(new byte[16 * 16 * 4], 16, 16, null, 16, 16);
+            longClip.LastFrame = transparent;
             var cpu = new CpuSourceCompositor(this);
             var phases = new List<string>();
             bool sawPeak = false, sawFade = false, sawReturn = false;
@@ -57,23 +68,17 @@ public partial class MainWindow
             for (int tick = 0; tick < 190; tick++)
             {
                 var decoded = session.CaptureFrame(16, 16, FitMode.Stretch, includeSource: false);
-                if (decoded.HasValue)
-                {
-                    // A fully transparent normal overlay must still take over: the
-                    // untouched background, not the movie, shows through its holes.
-                    longClip.LastFrame = new SourceFrame(new byte[16 * 16 * 4], 16, 16, null, 16, 16);
-                }
-                else longClip.LastFrame = null;
-
                 if (decoded.HasValue && (phases.Count == 0 || phases[^1] != session.CurrentFramePath))
                     phases.Add(session.CurrentFramePath!);
                 largestRemaining = Math.Max(largestRemaining, session.GetCurrentPhaseRemainingForSmoke() ?? 0);
-                UpdateVisibilityGroups(stack);
+                Require(!CaptureSourceList(stack, animationTime: 0), "Capture removed a test layer.");
                 double envelope = session.GetVisualOpacity(longClip.AutoClipFadeSeconds);
                 Require(Math.Abs(movie.VisibilityOpacity - (1 - envelope)) < 0.00001, "Movie must follow the inverse clip envelope.");
                 Require(movie.VisibilityOpacity == shortClip.VisibilityOpacity, "Case-insensitive group members must switch together.");
                 Require(background.VisibilityOpacity == 1 && logo.VisibilityOpacity == 1, "Independent background/logo were suppressed.");
-                Require(longClip.VisibilityOpacity == 1, "Takeover must not suppress itself.");
+                Require(longClip.VisibilityOpacity == 1 && foreground.VisibilityOpacity == 1,
+                    "Takeover must keep its own group visible.");
+                Require(djLoops.VisibilityOpacity == 1, "An unassigned parent group was suppressed.");
                 Require(movie.Enabled && shortClip.Enabled, "Takeover must not disable playback.");
 
                 var cpuFrame = cpu.BuildCompositeFrame(stack, ref cpuBuffer, useEngineDimensions: false, animationTime: 0);
@@ -86,6 +91,34 @@ public partial class MainWindow
 
                 if (tick < 6) Require(envelope == 0 && !decoded.HasValue, "Initial delay did not hold the first clip.");
                 if (envelope == 0 && firstGap == null) firstGap = cpuFrame.Downscaled.Skip(center).Take(4).ToArray();
+                if (envelope > 0.01 && envelope < 0.99 && !sawFade)
+                {
+                    djLoops.VisibilityGroup = "show";
+                    UpdateVisibilityGroups(stack);
+                    Require(djLoops.VisibilityOpacity == movie.VisibilityOpacity && shortClip.VisibilityOpacity == 1,
+                        "A fallback group and child with the same label must fade once.");
+                    djLoops.VisibilityGroup = string.Empty;
+                    UpdateVisibilityGroups(stack);
+
+                    bool injected = false;
+                    int stepped = 0;
+                    byte[]? inlineCpuBuffer = null, inlineGpuBuffer = null;
+                    var inlineCpu = BuildInlineCompositeFrameCpu(stack, ref inlineCpuBuffer, false, 0, 0, ref injected, ref stepped);
+                    var inlineGpu = BuildInlineCompositeFrameGpu(stack, ref inlineGpuBuffer, false, 0, 0, ref injected, ref stepped,
+                        includeCpuReadback: true);
+                    Require(inlineCpu != null && inlineGpu?.GpuSurface != null, "The inline renderers did not composite the nested scene.");
+                    CheckCenter(inlineCpu!, cpuFrame);
+                    CheckCenter(inlineGpu!, gpuFrame);
+
+                    static void CheckCenter(CompositeFrame inline, CompositeFrame reference)
+                    {
+                        int start = (inline.DownscaledHeight / 2 * inline.DownscaledWidth + inline.DownscaledWidth / 2) * 4;
+                        int expected = (reference.DownscaledHeight / 2 * reference.DownscaledWidth + reference.DownscaledWidth / 2) * 4;
+                        for (int channel = 0; channel < 4; channel++)
+                            Require(Math.Abs(inline.Downscaled[start + channel] - reference.Downscaled[expected + channel]) <= 2,
+                                "An inline renderer changed the scene-wide takeover weights.");
+                    }
+                }
                 if (envelope >= 0.999)
                 {
                     sawPeak = true;
@@ -100,9 +133,19 @@ public partial class MainWindow
                     UpdateVisibilityGroups(stack);
                     Require(movie.VisibilityOpacity == 1, "Failed takeover must restore fallback.");
                     longClip.HasError = false;
-                    var isolated = new List<CaptureSource> { movie };
-                    UpdateVisibilityGroups(isolated);
-                    Require(movie.VisibilityOpacity == 1, "Visibility groups must stay within their sibling stack.");
+                    foreground.Enabled = false;
+                    UpdateVisibilityGroups(stack);
+                    Require(movie.VisibilityOpacity == 1, "A disabled parent must release the fallback.");
+                    foreground.Enabled = true;
+                    longClip.SuppressedByLayerSwitcher = true;
+                    UpdateVisibilityGroups(stack);
+                    Require(movie.VisibilityOpacity == 1 && shortClip.VisibilityOpacity == 1,
+                        "An inactive Layer Switcher clip must release cross-branch fallbacks.");
+                    longClip.SuppressedByLayerSwitcher = false;
+                    longClip.LastFrame = null;
+                    UpdateVisibilityGroups(stack);
+                    Require(movie.VisibilityOpacity == 1, "A clip without a published frame must release the fallback.");
+                    longClip.LastFrame = transparent;
                 }
                 sawFade |= envelope > 0.01 && envelope < 0.99;
                 if (sawPeak && envelope == 0)
@@ -119,12 +162,12 @@ public partial class MainWindow
             var serialized = JsonSerializer.Serialize(BuildSourceConfigs(stack));
             var saved = JsonSerializer.Deserialize<List<AppConfig.SourceConfig>>(serialized)!;
             var restored = CaptureSource.CreateAutoClip(session, 0.2, 0.2, 0.2, 0.2);
-            ApplySourceSettings(restored, saved[3]);
+            ApplySourceSettings(restored, saved[2].Children[0]);
             Require(restored.VisibilityGroup == "show" && restored.AutoClipTakeover && restored.AutoClipStartWithDelay && restored.AutoClipPlayInOrder && restored.AutoClipPlayWholeFile, "App config lost playback/visibility options.");
             var editorModels = BuildLayerEditorSources(stack, null);
             var file = LayerConfigFile.FromEditorSources(editorModels, Array.Empty<LayerEditorSimulationLayer>(), new LayerEditorProjectSettings());
             var roundTrip = JsonSerializer.Deserialize<LayerConfigFile>(JsonSerializer.Serialize(file))!.ToEditorSources();
-            var model = roundTrip[3];
+            var model = LayerConfigFile.EnumerateSources(roundTrip).Single(item => item.AutoClipTakeover);
             Require(model.VisibilityGroup == "show" && model.AutoClipTakeover && model.AutoClipStartWithDelay && model.AutoClipPlayInOrder && model.AutoClipPlayWholeFile, "Scene export/import lost playback/visibility options.");
             ApplySourceModel(restored, model);
             Require(restored.AutoClipTakeover && restored.AutoClipPlayInOrder && restored.AutoClipPlayWholeFile, "Editor apply lost playback options.");
@@ -136,7 +179,7 @@ public partial class MainWindow
             finally { editor.Close(); }
             var legacy = JsonSerializer.Deserialize<LayerConfigFile>("{\"Sources\":[{\"Type\":\"AutoClip\"}]}")!.ToEditorSources()[0];
             Require(!legacy.AutoClipTakeover && !legacy.AutoClipStartWithDelay && !legacy.AutoClipPlayInOrder && !legacy.AutoClipPlayWholeFile && legacy.VisibilityGroup == "", "Legacy defaults changed.");
-            Logger.Info($"AutoClip takeover smoke passed: cycles={phases.Count}, wholeFileSeconds={largestRemaining:0.00}, CPU/GPU, transparent holes, persistence, isolation, initial gap, fades and restoration.");
+            Logger.Info($"AutoClip takeover smoke passed: cycles={phases.Count}, wholeFileSeconds={largestRemaining:0.00}, nested and inline CPU/GPU, transparent holes, persistence, inactive branches, initial gap, fades and restoration.");
             return true;
         }
         finally
