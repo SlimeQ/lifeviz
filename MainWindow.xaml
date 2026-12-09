@@ -106,6 +106,8 @@
                 </MenuItem>
                 <MenuItem Header="Scene Editor..."
                           Click="OpenLayerEditor_Click" />
+                <MenuItem Header="Import Crates from URL..."
+                          Click="ImportRemoteCrates_Click" />
                 <MenuItem Header="Audio Source"
                           x:Name="AudioSourceMenu"
                           SubmenuOpened="AudioSourceMenu_OnSubmenuOpened">
