@@ -227,7 +227,7 @@ public partial class MainWindow
     {
         foreach (CaptureSource source in sources)
         {
-            if (!source.Enabled) continue;
+            if (!source.IsEnabledInScene) continue;
             string label = path + source.DisplayName + " / ";
             if (source.Type == CaptureSource.SourceType.SimGroup)
             {

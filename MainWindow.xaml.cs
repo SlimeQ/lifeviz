@@ -408,6 +408,7 @@ public partial class MainWindow : Window
         _configSaveTimer.Tick += ConfigSaveTimer_Tick;
         InitializeComponent();
         PreviewKeyDown += SceneBankControls_OnPreviewKeyDown;
+        PreviewKeyDown += LayerSwitcher_OnPreviewKeyDown;
         if (!_bankAtStartup) InitializeLiveVjControls();
         Closing += BackgroundBakeWindow_Closing;
         StateChanged += MainWindow_StateChanged;
@@ -441,6 +442,7 @@ public partial class MainWindow : Window
                 }
             }
 
+            StartSceneBankController();
             ApplyPerformancePreferences();
             _lastWindowSize = new Size(ActualWidth, ActualHeight);
             _lastClientSize = new Size(Root.ActualWidth, Root.ActualHeight);
@@ -5519,7 +5521,7 @@ public partial class MainWindow : Window
 
         foreach (var source in sources)
         {
-            if (!source.Enabled)
+            if (!source.IsEnabledInScene)
             {
                 continue;
             }
@@ -5574,7 +5576,7 @@ public partial class MainWindow : Window
     {
         foreach (var source in sources)
         {
-            if (!source.Enabled)
+            if (!source.IsEnabledInScene)
             {
                 continue;
             }
@@ -5636,7 +5638,7 @@ public partial class MainWindow : Window
         int maxSamplesMixed = 0;
         foreach (var source in sources)
         {
-            if (!source.Enabled)
+            if (!source.IsEnabledInScene)
             {
                 continue;
             }
@@ -6932,6 +6934,7 @@ public partial class MainWindow : Window
                 _sources.Add(source);
             }
 
+            ApplySourceDecodeActivation();
             RebuildSourcesMenu();
             NotifyLayerEditorSourcesChanged();
         }
@@ -7393,6 +7396,8 @@ public partial class MainWindow : Window
             sourceItem.Items.Add(BuildAddMoviePlaylistMenuItem(source));
             sourceItem.Items.Add(BuildAddVideoSequenceMenuItem(source));
             sourceItem.Items.Add(BuildAddAutoClipMenuItem(source));
+            sourceItem.Items.Add(new Separator());
+            AddLayerSwitcherMenuItems(sourceItem, source);
             sourceItem.Items.Add(new Separator());
         }
 
@@ -7973,7 +7978,7 @@ public partial class MainWindow : Window
             CaptureSource.SourceType.MoviePlaylist => $"{prefix}Movie Playlist: {source.DisplayName}",
             CaptureSource.SourceType.VideoSequence => $"{prefix}Video Sequence: {source.DisplayName}",
             CaptureSource.SourceType.AutoClip => $"{prefix}AutoClip: {source.DisplayName}",
-            CaptureSource.SourceType.Group => $"{prefix}Group: {source.DisplayName}",
+            CaptureSource.SourceType.Group => $"{prefix}{(source.SwitchChildren ? "Layer Switcher" : "Group")}: {source.DisplayName}",
             _ => $"{prefix}{source.DisplayName}"
         };
     }
@@ -8654,6 +8659,7 @@ public partial class MainWindow : Window
     private void AddLayerGroup(List<CaptureSource> targetList)
     {
         targetList.Add(CaptureSource.CreateGroup());
+        ApplySourceDecodeActivation();
         Logger.Info("Inserted new layer group.");
         UpdatePrimaryAspectIfNeeded();
         RenderFrame();
@@ -8946,7 +8952,7 @@ public partial class MainWindow : Window
         {
             foreach (var candidate in sources)
             {
-                bool candidateEnabled = ancestorsEnabled && candidate.Enabled;
+                bool candidateEnabled = ancestorsEnabled && candidate.IsEnabledInScene;
                 if (candidate.Id == id)
                 {
                     enabled = candidateEnabled;
@@ -8968,6 +8974,7 @@ public partial class MainWindow : Window
 
     private void ApplySourceDecodeActivation()
     {
+        if (RefreshLayerSwitcherSelections()) ApplySimulationLayersFromSourceStack(fallbackToDefault: false);
         foreach (var source in _sources)
         {
             ApplySourceDecodeActivation(source, ancestorsEnabled: true);
@@ -8976,7 +8983,7 @@ public partial class MainWindow : Window
 
     private void ApplySourceDecodeActivation(CaptureSource source, bool ancestorsEnabled)
     {
-        bool effectivelyEnabled = ancestorsEnabled && source.Enabled;
+        bool effectivelyEnabled = ancestorsEnabled && source.IsEnabledInScene;
         if (source.Type == CaptureSource.SourceType.Group)
         {
             foreach (var child in source.Children)
@@ -8995,6 +9002,12 @@ public partial class MainWindow : Window
         if (!effectivelyEnabled && source.Type == CaptureSource.SourceType.Webcam && source.ActiveWebcamId != null)
         {
             ReleaseWebcamDevice(source);
+            return;
+        }
+
+        if (source.SuppressedByLayerSwitcher && IsTempoSyncedFileLayer(source))
+        {
+            _fileCapture.ReleaseTempoLayer(source.Id);
             return;
         }
 
@@ -9083,6 +9096,7 @@ public partial class MainWindow : Window
 
     private void ApplySimulationLayersFromSourceStack(bool fallbackToDefault)
     {
+        RefreshLayerSwitcherSelections();
         var specs = new List<SimulationLayerSpec>();
         foreach (var source in EnumerateSources(_sources))
         {
@@ -9096,7 +9110,7 @@ public partial class MainWindow : Window
                 Id = source.Id,
                 Kind = LayerEditorSimulationItemKind.Group,
                 Name = source.DisplayName,
-                Enabled = source.Enabled,
+                Enabled = source.IsEnabledInScene,
                 Children = source.SimulationLayers
                     .Select(CloneSimulationLayerSpec)
                     .ToList()
@@ -10257,6 +10271,7 @@ public partial class MainWindow : Window
         Logger.Info($"Removed source: {source.DisplayName} ({source.Type})");
         CleanupSource(source);
         ApplySimulationLayersFromSourceStack(fallbackToDefault: false);
+        ApplySourceDecodeActivation();
 
         if (_sources.Count == 0)
         {
@@ -10337,6 +10352,7 @@ public partial class MainWindow : Window
 
         if (removedAny)
         {
+            ApplySourceDecodeActivation();
             RebuildSourcesMenu();
             if (removedFailedMedia)
             {
@@ -11606,7 +11622,7 @@ public partial class MainWindow : Window
 
         foreach (var source in sources)
         {
-            if (!source.Enabled)
+            if (!source.IsEnabledInScene)
             {
                 PauseProjectMSources(source, animationTime);
                 continue;
@@ -14726,7 +14742,7 @@ public partial class MainWindow : Window
         while (sourceIndex < sources.Count)
         {
             var source = sources[sourceIndex];
-            if (!source.Enabled)
+            if (!source.IsEnabledInScene)
             {
                 sourceIndex++;
                 continue;
@@ -14783,7 +14799,7 @@ public partial class MainWindow : Window
             while (sourceIndex < sources.Count)
             {
                 source = sources[sourceIndex];
-                if (!source.Enabled)
+                if (!source.IsEnabledInScene)
                 {
                     sourceIndex++;
                     continue;
@@ -14857,7 +14873,7 @@ public partial class MainWindow : Window
     {
         preparedLayer = default;
 
-        if (!source.Enabled || source.Type == CaptureSource.SourceType.SimGroup)
+        if (!source.IsEnabledInScene || source.Type == CaptureSource.SourceType.SimGroup)
         {
             return false;
         }
@@ -14954,7 +14970,7 @@ public partial class MainWindow : Window
 
         foreach (var source in sources)
         {
-            if (!source.Enabled)
+            if (!source.IsEnabledInScene)
             {
                 continue;
             }
@@ -15086,7 +15102,7 @@ public partial class MainWindow : Window
         ref bool injectedAnyLayer,
         ref int steppedPassCount)
     {
-        if (!source.Enabled)
+        if (!source.IsEnabledInScene)
         {
             return inputComposite;
         }
@@ -15231,7 +15247,7 @@ public partial class MainWindow : Window
         ref bool injectedAnyLayer,
         ref int steppedPassCount)
     {
-        if (!source.Enabled)
+        if (!source.IsEnabledInScene)
         {
             return inputComposite;
         }
@@ -20798,6 +20814,7 @@ public partial class MainWindow : Window
                 MoviePlaylist = SnapshotMoviePlaylist(source),
                 ProjectM = source.ProjectM.Clone(),
                 Enabled = source.Enabled,
+                SwitchChildren = source.SwitchChildren,
                 WindowTitle = source.Window?.Title,
                 WebcamId = source.WebcamId,
                 FilePath = DefaultScene.PortableMediaPath(source.FilePath),
@@ -20965,6 +20982,7 @@ public partial class MainWindow : Window
                     _ => LayerEditorSourceKind.File
                 },
                 Enabled = source.Enabled,
+                SwitchChildren = source.SwitchChildren,
                 DisplayName = source.DisplayName,
                 WindowTitle = source.Window?.Title,
                 WindowHandle = source.Window?.Handle,
@@ -21350,6 +21368,7 @@ public partial class MainWindow : Window
         source.ProjectM = model.ProjectM.Clone();
         source.ProjectMPlayback?.Configure(source.ProjectM);
         source.Enabled = model.Enabled;
+        source.SwitchChildren = source.Type == CaptureSource.SourceType.Group && model.SwitchChildren;
         source.BlendMode = ParseBlendModeOrDefault(model.BlendMode, source.BlendMode);
 
         if (Enum.TryParse<FitMode>(model.FitMode, true, out var fitMode))
@@ -21746,6 +21765,7 @@ public partial class MainWindow : Window
     private void ApplySourceSettings(CaptureSource source, AppConfig.SourceConfig config)
     {
         source.Enabled = config.Enabled;
+        source.SwitchChildren = source.Type == CaptureSource.SourceType.Group && config.SwitchChildren;
         source.BlendMode = ParseBlendModeOrDefault(config.BlendMode, source.BlendMode);
 
         if (Enum.TryParse<FitMode>(config.FitMode, true, out var fitMode))
@@ -21966,6 +21986,7 @@ public partial class MainWindow : Window
             public ProjectMSettings ProjectM { get; set; } = new();
             public string Type { get; set; } = CaptureSource.SourceType.Window.ToString();
             public bool Enabled { get; set; } = true;
+            public bool SwitchChildren { get; set; }
             public string? WindowTitle { get; set; }
             public string? WebcamId { get; set; }
             public string? FilePath { get; set; }
@@ -22190,6 +22211,10 @@ public partial class MainWindow : Window
         public BlendMode BlendMode { get; set; } = BlendMode.Additive;
         public FitMode FitMode { get; set; } = FitMode.Fill;
         public bool Enabled { get; set; } = true;
+        public bool SwitchChildren { get; set; }
+        public CaptureSource? SelectedSwitchChild { get; set; }
+        public bool SuppressedByLayerSwitcher { get; set; }
+        public bool IsEnabledInScene => Enabled && !SuppressedByLayerSwitcher;
         public SourceFrame? LastFrame { get; set; }
         public double VisibilityOpacity { get; set; } = 1;
         public bool HasError { get; set; }

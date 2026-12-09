@@ -86,6 +86,7 @@ public partial class MainWindow
         }
 
         targetList.Add(CaptureSource.CreateColorPlane(r, g, b));
+        ApplySourceDecodeActivation();
         Logger.Info($"Inserted new color plane: {FormatHexColor(r, g, b)}.");
         UpdatePrimaryAspectIfNeeded();
         RenderFrame();

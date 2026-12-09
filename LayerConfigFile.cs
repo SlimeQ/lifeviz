@@ -176,6 +176,7 @@ internal sealed class LayerConfigFile
             MoviePlaylist = source.IsMoviePlaylist ? source.MoviePlaylist.Clone() : null,
             ProjectM = source.ProjectM.Clone(),
             Enabled = source.Enabled,
+            SwitchChildren = source.SwitchChildren,
             WindowTitle = source.WindowTitle,
             WebcamId = source.WebcamId,
             FilePath = DefaultScene.PortableMediaPath(source.FilePath),
@@ -318,6 +319,7 @@ internal sealed class LayerConfigFile
             Id = Guid.NewGuid(),
             Kind = kind,
             Enabled = config.Enabled,
+            SwitchChildren = kind == LayerEditorSourceKind.Group && config.SwitchChildren,
             DisplayName = config.DisplayName ?? string.Empty,
             WindowTitle = config.WindowTitle,
             WebcamId = config.WebcamId,
@@ -711,6 +713,7 @@ internal sealed class LayerConfigSource
     public ProjectMSettings ProjectM { get; set; } = new();
     public string? Type { get; set; }
     public bool Enabled { get; set; } = true;
+    public bool SwitchChildren { get; set; }
     public string? WindowTitle { get; set; }
     public string? WebcamId { get; set; }
     public string? FilePath { get; set; }

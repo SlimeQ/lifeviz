@@ -123,7 +123,7 @@ public partial class MainWindow
         var elapsed = DateTime.UtcNow - _lastWebcamProbeUtc;
         if (elapsed < WebcamProbeWhileWaiting) return;
         if (elapsed < WebcamProbeWhileConnected &&
-            !EnumerateSources(_sources).Any(s => s.Type == CaptureSource.SourceType.Webcam && s.Enabled && s.ActiveWebcamId == null))
+            !EnumerateSources(_sources).Any(s => s.Type == CaptureSource.SourceType.Webcam && s.IsEnabledInScene && s.ActiveWebcamId == null))
             return;
         _webcamProbeRunning = true;
         _lastWebcamProbeUtc = DateTime.UtcNow;

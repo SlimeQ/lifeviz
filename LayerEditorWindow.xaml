@@ -1132,6 +1132,13 @@
                                                      Visibility="{Binding IsContainerGroup, Converter={StaticResource BoolToVisibility}}" />
                                         </WrapPanel>
 
+                                        <CheckBox Content="Layer Switcher (show one child at a time)"
+                                                  Margin="0,0,0,10"
+                                                  Visibility="{Binding IsGroup, Converter={StaticResource BoolToVisibility}}"
+                                                  IsChecked="{Binding SwitchChildren}"
+                                                  Click="LayerSwitcherMode_Click"
+                                                  ToolTip="Ctrl+Shift+Left/Right switches children. Ctrl+Shift+Down returns to the first enabled child." />
+
                                         <GroupBox Header="Visibility Group" Margin="0,0,0,10"
                                                   Visibility="{Binding SupportsVisibilityGroup, Converter={StaticResource BoolToVisibility}}">
                                             <StackPanel Margin="8">

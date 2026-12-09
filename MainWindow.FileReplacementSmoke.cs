@@ -146,6 +146,79 @@ public partial class MainWindow
                 "Crate refresh reset the playlist or disturbed the unchanged decoder.");
 
             CheckCrateFollowing(video, other);
+            CheckLayerSwitcher(video, other);
+        }
+
+        void CheckLayerSwitcher(string blueVideo, string redVideo)
+        {
+            var switcher = CaptureSource.CreateGroup("Sets");
+            var skipped = CaptureSource.CreateColorPlane(1, 2, 3, "Disabled");
+            skipped.Enabled = false;
+            var namedAlternative = CaptureSource.CreateGroup("Second DJ");
+            using var blueSession = new FileCaptureService.AutoClipSession([blueVideo], 15, 15, 0, 0);
+            using var redSession = new FileCaptureService.AutoClipSession([redVideo], 15, 15, 0, 0);
+            var blue = CaptureSource.CreateAutoClip(blueSession, 15, 15, 0, 0);
+            var red = CaptureSource.CreateAutoClip(redSession, 15, 15, 0, 0);
+            var background = CaptureSource.CreateColorPlane(4, 5, 6, "Keep visible");
+            namedAlternative.Children.Add(red);
+            switcher.Children.AddRange([skipped, blue, namedAlternative]);
+            _sources.AddRange([background, switcher]);
+
+            try
+            {
+                UpdateLayerSwitcherFromEditor(switcher.Id, enabled: true);
+                Require(ReferenceEquals(switcher.SelectedSwitchChild, blue) && blue.IsEnabledInScene &&
+                    !red.IsEnabledInScene && red.Enabled && background.IsEnabledInScene,
+                    "The switcher did not start on the first enabled child or changed another layer.");
+                CheckClip("first DJ", () => blueSession.CaptureFrame(64, 64, FitMode.Stretch, false), blue: true);
+
+                _audioBeatDetector.BeginExternalInput();
+                _audioBeatDetector.SetSmokeReactiveState(0.75, 0.5, 0.4, 0.3, 100, 60, 400, 2400);
+                SceneBankDirection buttons = SceneBankDirection.Right;
+                var controller = new SceneBankController(index => index == 0 ? buttons : null);
+                PollSceneBankController(controller);
+                Require(ReferenceEquals(switcher.SelectedSwitchChild, blue), "A held D-pad switched a set on connection.");
+                buttons = SceneBankDirection.None;
+                PollSceneBankController(controller);
+                buttons = SceneBankDirection.Right;
+                PollSceneBankController(controller);
+                PollSceneBankController(controller);
+                Require(ReferenceEquals(switcher.SelectedSwitchChild, namedAlternative) &&
+                    blue.Enabled && !blue.IsEnabledInScene && red.IsEnabledInScene && background.IsEnabledInScene,
+                    "D-pad Right did not select the nested alternative or repeated while held.");
+                double frozen = blueSession.GetTimelineSecondsForSmoke();
+                CheckClip("second DJ", () => redSession.CaptureFrame(64, 64, FitMode.Stretch, false), blue: false);
+                Require(blueSession.GetTimelineSecondsForSmoke() == frozen && _audioBeatDetector.IsRunning &&
+                    _audioBeatDetector.EnvelopeEnergy == 0.75, "An inactive AutoClip advanced or the mic state changed.");
+
+                buttons = SceneBankDirection.Down;
+                PollSceneBankController(controller);
+                Require(ReferenceEquals(switcher.SelectedSwitchChild, blue), "D-pad Down did not return to the first enabled child.");
+                Require(ApplyLayerSwitcherDirection(SceneBankDirection.Left) &&
+                    ReferenceEquals(switcher.SelectedSwitchChild, namedAlternative), "Previous layer did not wrap.");
+                switcher.Children.Remove(namedAlternative);
+                switcher.Children.Insert(0, namedAlternative);
+                ApplySourceDecodeActivation();
+                Require(ReferenceEquals(switcher.SelectedSwitchChild, namedAlternative), "Reordering reset live selection.");
+
+                var sourceConfig = BuildSourceConfigsWithMissingInputs().Last();
+                var project = LayerConfigFile.FromEditorSources(BuildLayerEditorSources([switcher], null), [], GetProjectSettingsForEditor());
+                var restored = LayerConfigFile.Parse(JsonSerializer.Serialize(project)).ToEditorSources()
+                    .Single(source => source.DisplayName == switcher.DisplayName);
+                Require(sourceConfig.SwitchChildren && restored.SwitchChildren &&
+                    restored.Children[0].Enabled && !restored.Children[1].Enabled && restored.Children[2].Enabled,
+                    "The switcher mode or authored enabled flags did not round-trip.");
+
+                UpdateLayerSwitcherFromEditor(switcher.Id, enabled: false);
+                Require(blue.IsEnabledInScene && red.IsEnabledInScene && !skipped.IsEnabledInScene && switcher.SelectedSwitchChild == null,
+                    "Turning off the switcher did not restore ordinary group behavior.");
+            }
+            finally
+            {
+                _audioBeatDetector.Stop();
+                _sources.Remove(switcher);
+                _sources.Remove(background);
+            }
         }
 
         void CheckCrateFollowing(string fixture, string unrelated)

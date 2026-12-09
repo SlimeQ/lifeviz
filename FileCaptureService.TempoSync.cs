@@ -309,7 +309,10 @@ internal sealed partial class FileCaptureService
         public bool ActivateLivePlaybackFromFirstFrame(double mediaAgeSeconds, long frameToken, bool deferAudioRefresh = false) => true;
         public void RefreshActivatedAudioAfterHandoff() { }
         public void RequestRetirement() => _player.StopDecoding();
-        public void SetPlaybackPaused(bool paused) { }
+        public void SetPlaybackPaused(bool paused)
+        {
+            if (paused) _player.StopDecoding();
+        }
         public bool SetPerformanceSettings(bool lowContentionMode, int decoderThreadLimit, int videoDecodeFpsLimit)
         {
             _player.SetPerformanceSettings(decoderThreadLimit, lowContentionMode);

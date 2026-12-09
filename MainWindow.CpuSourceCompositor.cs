@@ -38,7 +38,7 @@ public partial class MainWindow
 
             foreach (var source in sources)
             {
-                if (!source.Enabled)
+                if (!source.IsEnabledInScene)
                 {
                     continue;
                 }

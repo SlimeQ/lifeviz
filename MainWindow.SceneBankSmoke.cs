@@ -96,6 +96,24 @@ public partial class MainWindow
         PollSceneBankController(controller);
         Require(_sceneBankIndex == 0, "Down must jump to the first scene, including on a diagonal press.");
 
+        var layerSwitcher = CaptureSource.CreateGroup("Layer choices");
+        layerSwitcher.SwitchChildren = true;
+        var firstLayer = CaptureSource.CreateColorPlane(12, 24, 36, "First");
+        var secondLayer = CaptureSource.CreateColorPlane(36, 24, 12, "Second");
+        layerSwitcher.Children.AddRange([firstLayer, secondLayer]);
+        _sources.Add(layerSwitcher);
+        ApplySourceDecodeActivation();
+        buttons = SceneBankDirection.RightBumper;
+        PollSceneBankController(controller);
+        Require(_sceneBankIndex == 0 && ReferenceEquals(layerSwitcher.SelectedSwitchChild, secondLayer),
+            "Right bumper must switch the child without changing the bank slot.");
+        buttons = SceneBankDirection.LeftBumper;
+        PollSceneBankController(controller);
+        Require(_sceneBankIndex == 0 && ReferenceEquals(layerSwitcher.SelectedSwitchChild, firstLayer),
+            "Left bumper must switch back without changing the bank slot.");
+        _sources.Remove(layerSwitcher);
+        CleanupSource(layerSwitcher);
+
         for (int cycle = 0; cycle < 12; cycle++)
         {
             ApplySceneBankDirection(SceneBankDirection.Left);

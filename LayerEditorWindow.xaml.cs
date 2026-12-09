@@ -1825,6 +1825,15 @@ public partial class LayerEditorWindow : Window
         }
     }
 
+    private void LayerSwitcherMode_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { IsChecked: bool enabled, DataContext: LayerEditorSource { IsGroup: true } source })
+        {
+            source.SwitchChildren = enabled;
+            if (ShouldApplyLive()) _owner.UpdateLayerSwitcherFromEditor(source.Id, enabled);
+        }
+    }
+
     private void GroupName_Changed(object sender, TextChangedEventArgs e)
     {
         if (!ShouldApplyLive())

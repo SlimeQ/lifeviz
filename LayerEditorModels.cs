@@ -560,6 +560,7 @@ internal sealed class LayerEditorSource : LayerEditorNotify
     private string _pendingTranslateDirection = "Right";
     private string _pendingRotationDirection = "Clockwise";
     private bool _enabled = true;
+    private bool _switchChildren;
     private LayerEditorSimulationLayer? _selectedSimulationLayer;
     private bool _isExpanded = true;
     private bool _isSelected;
@@ -991,6 +992,18 @@ internal sealed class LayerEditorSource : LayerEditorNotify
         }
     }
 
+    public bool SwitchChildren
+    {
+        get => _switchChildren;
+        set
+        {
+            if (!SetField(ref _switchChildren, value)) return;
+            OnPropertyChanged(nameof(KindLabel));
+            OnPropertyChanged(nameof(DisplayLabel));
+            OnPropertyChanged(nameof(TreeLabel));
+        }
+    }
+
     public LayerEditorSource? Parent { get; set; }
 
     public ObservableCollection<LayerEditorSource> Children { get; } = new();
@@ -1081,7 +1094,7 @@ internal sealed class LayerEditorSource : LayerEditorNotify
         LayerEditorSourceKind.MoviePlaylist => "Movie Playlist",
         LayerEditorSourceKind.VideoSequence => "Video Sequence",
         LayerEditorSourceKind.AutoClip => "AutoClip",
-        LayerEditorSourceKind.Group => "Group",
+        LayerEditorSourceKind.Group => SwitchChildren ? "Layer Switcher" : "Group",
         LayerEditorSourceKind.SimGroup => "Sim Group",
         LayerEditorSourceKind.Window => "Window",
         _ => "Source"

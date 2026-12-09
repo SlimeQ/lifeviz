@@ -56,6 +56,7 @@ public partial class MainWindow
             ShowActivated = ShowActivated
         };
         panel.PreviewKeyDown += SceneBankControls_OnPreviewKeyDown;
+        panel.PreviewKeyDown += LayerSwitcher_OnPreviewKeyDown;
         panel.Closed += (_, _) => _sceneBankControls = null;
         _sceneBankControls = panel;
         panel.Show();

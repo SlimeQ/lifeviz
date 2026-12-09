@@ -25,7 +25,7 @@ public partial class MainWindow
             foreach (var candidate in sources)
             {
                 if (candidate.Type != CaptureSource.SourceType.AutoClip || !candidate.AutoClipTakeover ||
-                    !candidate.Enabled || candidate.HasError || candidate.LastFrame == null || candidate.Opacity <= 0 ||
+                    !candidate.IsEnabledInScene || candidate.HasError || candidate.LastFrame == null || candidate.Opacity <= 0 ||
                     !string.Equals(source.VisibilityGroup, candidate.VisibilityGroup, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;

@@ -6,13 +6,16 @@ internal enum SceneBankDirection : ushort
     None = 0,
     Down = 0x0002,
     Left = 0x0004,
-    Right = 0x0008
+    Right = 0x0008,
+    LeftBumper = 0x0100,
+    RightBumper = 0x0200
 }
 
 internal sealed class SceneBankController
 {
     private const uint ControllerCount = 4;
-    private const SceneBankDirection Directions = SceneBankDirection.Down | SceneBankDirection.Left | SceneBankDirection.Right;
+    private const SceneBankDirection Buttons = SceneBankDirection.Down | SceneBankDirection.Left | SceneBankDirection.Right |
+        SceneBankDirection.LeftBumper | SceneBankDirection.RightBumper;
     private readonly Func<uint, SceneBankDirection?> _readButtons;
     private uint? _controller;
     private SceneBankDirection _previous;
@@ -24,12 +27,16 @@ internal sealed class SceneBankController
     {
         if (_controller is uint index && _readButtons(index) is SceneBankDirection buttons)
         {
-            var pressed = buttons & Directions & ~_previous;
+            var pressed = buttons & Buttons & ~_previous;
             _previous = buttons;
             if ((pressed & SceneBankDirection.Down) != 0) return SceneBankDirection.Down;
-            if ((buttons & SceneBankDirection.Down) != 0) return SceneBankDirection.None;
-            if ((pressed & SceneBankDirection.Left) != 0) return SceneBankDirection.Left;
-            if ((pressed & SceneBankDirection.Right) != 0) return SceneBankDirection.Right;
+            if ((buttons & SceneBankDirection.Down) == 0)
+            {
+                if ((pressed & SceneBankDirection.Left) != 0) return SceneBankDirection.Left;
+                if ((pressed & SceneBankDirection.Right) != 0) return SceneBankDirection.Right;
+            }
+            if ((pressed & SceneBankDirection.LeftBumper) != 0) return SceneBankDirection.LeftBumper;
+            if ((pressed & SceneBankDirection.RightBumper) != 0) return SceneBankDirection.RightBumper;
             return SceneBankDirection.None;
         }
 
@@ -47,5 +54,5 @@ internal sealed class SceneBankController
     }
 
     private static SceneBankDirection? ReadXInputButtons(uint index) =>
-        (SceneBankDirection?)LiveVjController.ReadSlot(index) & Directions;
+        (SceneBankDirection?)LiveVjController.ReadSlot(index) & Buttons;
 }

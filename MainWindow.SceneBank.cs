@@ -92,7 +92,6 @@ public partial class MainWindow
         try
         {
             RestorePreviewScene(preview);
-            StopSceneBankController();
             _sceneBankControls?.Close();
             await _sceneBankAudioTask;
             if (_isShuttingDown) return;
@@ -175,8 +174,7 @@ public partial class MainWindow
 
     private void StartSceneBankController()
     {
-        StopSceneBankController();
-        if (App.IsSmokeTestMode || _sceneBank!.Scenes.Count <= 1) return;
+        if (_sceneBankControllerTimer != null || App.IsSmokeTestMode || BackgroundBakeWorker.IsWorker || _isShuttingDown) return;
 
         var controller = new SceneBankController();
         _sceneBankControllerTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher)
@@ -237,12 +235,24 @@ public partial class MainWindow
         try { direction = controller.Poll(); }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
         {
-            Logger.Error("XInput controller input is unavailable for the scene bank.", ex);
+            Logger.Error("XInput controller input is unavailable for live switching.", ex);
             StopSceneBankController();
             return;
         }
 
-        ApplySceneBankDirection(direction);
+        if (direction == SceneBankDirection.None || _isShuttingDown || _isOfflineRendering) return;
+        switch (direction)
+        {
+            case SceneBankDirection.LeftBumper:
+                ApplyLayerSwitcherDirection(SceneBankDirection.Left);
+                return;
+            case SceneBankDirection.RightBumper:
+                ApplyLayerSwitcherDirection(SceneBankDirection.Right);
+                return;
+        }
+
+        if (_sceneBank is { Scenes.Count: > 1 }) ApplySceneBankDirection(direction);
+        else ApplyLayerSwitcherDirection(direction);
     }
 
     private void StopSceneBankController()

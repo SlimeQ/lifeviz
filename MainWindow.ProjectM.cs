@@ -37,6 +37,7 @@ public partial class MainWindow
         RunWithoutLayerEditorRefresh(() =>
         {
             list.Add(CreateProjectMSource(ProjectMLibrary.Defaults()));
+            ApplySourceDecodeActivation();
             RenderFrame(); SaveConfig(); RebuildSourcesMenu();
         });
     }
