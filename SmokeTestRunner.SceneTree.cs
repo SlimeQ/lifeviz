@@ -26,7 +26,7 @@ internal static partial class SmokeTestRunner
             {
                 window = new MainWindow();
                 window.RunSceneTreeChecks(previewPath);
-                Console.WriteLine("Scene Tree smoke passed: row layout, Enter/Escape, source and simulation toggles, draft isolation, all source kinds, and saved custom names.");
+                Console.WriteLine("Scene Tree smoke passed: row layout, Enter/Escape, source and simulation toggles, draft isolation, all source kinds, saved custom names, and live switcher status.");
             }
             catch (Exception ex) { failure = ex; Console.WriteLine(ex); }
             finally
@@ -65,12 +65,14 @@ public partial class MainWindow
         ApplySimulationLayersFromSourceStack(fallbackToDefault: false);
         ApplySourceDecodeActivation();
 
-        var editor = new LayerEditorWindow(this);
+        OpenLayerEditor();
+        var editor = _layerEditorWindow ?? throw new InvalidOperationException("Scene Tree did not open.");
+        var buttons = SceneBankDirection.None;
+        var controller = new SceneBankController(index => index == 0 ? buttons : null);
         try
         {
-            editor.Show();
             editor.UpdateLayout();
-            editor.ValidateSceneTreeForSmoke(shared.Id, plane.Id, first.Id, simulation.Id, previewPath);
+            editor.ValidateSceneTreeForSmoke(shared.Id, plane.Id, first.Id, second.Id, simulation.Id, SwitchNext, previewPath);
             Require(first.DisplayName == "Heavy House fallback" && first.Enabled, "The saved AutoClip name was lost after a draft edit.");
             Require(simulation.SimulationLayers.Single().Name == "Room texture" && !simulation.SimulationLayers.Single().Enabled,
                 "Simulation row changes did not reach the engine.");
@@ -101,6 +103,14 @@ public partial class MainWindow
             File.Delete(config + ".bak");
         }
 
+        void SwitchNext()
+        {
+            buttons = SceneBankDirection.None;
+            PollSceneBankController(controller);
+            buttons = SceneBankDirection.Right;
+            PollSceneBankController(controller);
+        }
+
         static void Require(bool condition, string message)
         {
             if (!condition) throw new InvalidOperationException(message);
@@ -110,14 +120,35 @@ public partial class MainWindow
 
 public partial class LayerEditorWindow
 {
-    internal void ValidateSceneTreeForSmoke(Guid sharedId, Guid planeId, Guid clipId, Guid simulationId, string? previewPath)
+    internal void ValidateSceneTreeForSmoke(Guid sharedId, Guid planeId, Guid clipId, Guid alternateId, Guid simulationId,
+        Action switchNext, string? previewPath)
     {
         var clip = FindSourceById(_viewModel.Sources, clipId)!;
+        var alternate = FindSourceById(_viewModel.Sources, alternateId)!;
         var plane = FindSourceById(_viewModel.Sources, planeId)!;
         var shared = FindSourceById(_viewModel.Sources, sharedId)!;
         var simulation = FindSourceById(_viewModel.Sources, simulationId)!;
         Check(FindLayerTreeRow(SceneTree, clip) != null && FindLayerTreeRow(SceneTree, plane) != null,
             "Nested source rows did not render.");
+
+        Check(IsBadgeVisible(clip) && !IsBadgeVisible(alternate) && clip.Enabled && alternate.Enabled,
+            "The initial badge did not distinguish the selected child from other enabled choices.");
+        var clipRow = FindLayerTreeRow(SceneTree, clip)!;
+        StartLayerRename(clipRow);
+        var editing = clipRow.Children.OfType<TextBox>().Single();
+        editing.Text = "In progress";
+        switchNext();
+        Check(!IsBadgeVisible(clip) && IsBadgeVisible(alternate) && clip.Enabled && alternate.Enabled &&
+            ReferenceEquals(FindLayerTreeRow(SceneTree, clip), clipRow) &&
+            editing.Text == "In progress" && editing.Visibility == Visibility.Visible,
+            "Switching did not move the badge independently of checkboxes and inline editing.");
+        FinishLayerRename(editing, commit: false, focusRow: true);
+        Toggle(clip.Parent!);
+        Check(!IsBadgeVisible(clip) && !IsBadgeVisible(alternate), "A disabled switcher still showed a live child.");
+        Toggle(clip.Parent!);
+        Check(IsBadgeVisible(alternate), "Re-enabling a switcher did not restore its live badge.");
+        switchNext();
+        Check(IsBadgeVisible(clip) && !IsBadgeVisible(alternate), "The badge did not follow the wraparound selection.");
 
         Rename(clip, "  Heavy House fallback  ", Key.Enter);
         Check(_owner.BuildLayerEditorSources().SelectMany(source => source.Children).Any(source =>
@@ -155,7 +186,7 @@ public partial class LayerEditorWindow
         Rename(clip, "Draft set name", Key.Enter);
         Toggle(clip);
         var live = _owner.BuildLayerEditorSources().SelectMany(source => source.Children).Single(item => item.Id == clipId);
-        Check(clip.DisplayName == "Draft set name" && !clip.Enabled &&
+        Check(clip.DisplayName == "Draft set name" && !clip.Enabled && IsBadgeVisible(clip) &&
             live.DisplayName == "Heavy House fallback" && live.Enabled, "Draft row edits affected the live scene.");
 
         _viewModel.Sources = new ObservableCollection<LayerEditorSource>(
@@ -169,6 +200,12 @@ public partial class LayerEditorWindow
         Check(Enum.GetValues<LayerEditorSourceKind>().All(kind => restored.Any(layer =>
             layer.Kind == kind && layer.CustomName == $"Named {kind}" && layer.TreeLabel == layer.CustomName)),
             "A source type lost its custom name in scene save/load.");
+
+        bool IsBadgeVisible(LayerEditorSource model)
+        {
+            var row = FindLayerTreeRow(SceneTree, model) ?? throw new InvalidOperationException("Badge row is missing.");
+            return row.Children.OfType<StackPanel>().Single().Children.OfType<Border>().Single().Visibility == Visibility.Visible;
+        }
 
         void Rename(object model, string name, Key key)
         {

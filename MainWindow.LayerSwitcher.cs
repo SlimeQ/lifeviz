@@ -10,15 +10,19 @@ namespace lifeviz;
 
 public partial class MainWindow
 {
+    private readonly HashSet<Guid> _liveSwitcherChildren = new();
+
     // Selection is independent of the editor's enabled flags. Keep the live child
     // by reference so moving an entry around in the tree does not change the show.
     private bool RefreshLayerSwitcherSelections()
     {
         bool simulationChanged = false;
-        foreach (var source in _sources) Visit(source, suppressed: false);
+        _liveSwitcherChildren.Clear();
+        foreach (var source in _sources) Visit(source, suppressed: false, ancestorsEnabled: true);
+        _layerEditorWindow?.UpdateLiveSwitcherRows(_liveSwitcherChildren);
         return simulationChanged;
 
-        void Visit(CaptureSource source, bool suppressed)
+        void Visit(CaptureSource source, bool suppressed, bool ancestorsEnabled)
         {
             if (source.SuppressedByLayerSwitcher != suppressed && source.Type == CaptureSource.SourceType.SimGroup)
                 simulationChanged = true;
@@ -33,8 +37,12 @@ public partial class MainWindow
                 source.SelectedSwitchChild = source.Children.FirstOrDefault(child => child.Enabled);
             }
 
+            bool enabled = ancestorsEnabled && source.IsEnabledInScene;
+            if (enabled && source.SelectedSwitchChild is { } liveChild)
+                _liveSwitcherChildren.Add(liveChild.Id);
+
             foreach (var child in source.Children)
-                Visit(child, suppressed || (source.SwitchChildren && !ReferenceEquals(source.SelectedSwitchChild, child)));
+                Visit(child, suppressed || (source.SwitchChildren && !ReferenceEquals(source.SelectedSwitchChild, child)), enabled);
         }
     }
 

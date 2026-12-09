@@ -561,6 +561,7 @@ internal sealed class LayerEditorSource : LayerEditorNotify
     private string _pendingRotationDirection = "Clockwise";
     private bool _enabled = true;
     private bool _switchChildren;
+    private bool _isLiveSwitchChild;
     private LayerEditorSimulationLayer? _selectedSimulationLayer;
     private bool _isExpanded = true;
     private bool _isSelected;
@@ -995,6 +996,12 @@ internal sealed class LayerEditorSource : LayerEditorNotify
     }
 
     public bool IndependentFilePlayback { get; set; }
+
+    public bool IsLiveSwitchChild
+    {
+        get => _isLiveSwitchChild;
+        set => SetField(ref _isLiveSwitchChild, value);
+    }
 
     public bool SwitchChildren
     {
@@ -1908,6 +1915,7 @@ internal sealed class LayerEditorSimulationLayer : LayerEditorNotify
     public string TypeLabel => SimulationEffectSettings.DisplayName(LayerType.ToString());
 
     public string KindLabel => IsGroup ? "Sim Group" : TypeLabel;
+    public bool IsLiveSwitchChild => false;
 
     public string TreeLabel => string.IsNullOrWhiteSpace(Name)
         ? (IsGroup ? "Sim Group" : TypeLabel)

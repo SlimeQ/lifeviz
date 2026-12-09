@@ -26,6 +26,8 @@ Put each DJ's AutoClip under one **Layer Group** in the Scene Editor. A child ca
 | Xbox D-pad Left / Right / Down | Same layer controls in a standalone scene or single-scene bank |
 | Sources → group → Live Child | Select a child by name when editing a scene |
 
+The Scene Tree shows **LIVE** beside the switcher's current child. The checkbox shows whether that child is enabled and can be selected. The badge keeps following the live output while you work in Draft Mode.
+
 Keyboard shortcuts work with the output window or Scene Controls focused. With multiple enabled switchers, the shortcuts control the first one in Scene Tree order that can switch between two or more enabled children. The **Live Child** submenu addresses a specific group. The switcher starts on the first enabled child when the scene loads. Arrange your house/default visual first if you want a home position. Xbox inputs fire once per press. A multi-scene bank keeps its D-pad scene controls and uses LB/RB for children.
 
 ## Live scene banks

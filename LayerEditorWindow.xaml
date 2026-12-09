@@ -282,9 +282,16 @@
                          Padding="3,1" MaxLength="120" VerticalContentAlignment="Center" Visibility="Collapsed"
                          AutomationProperties.Name="Layer name" PreviewKeyDown="LayerTreeNameEditor_PreviewKeyDown"
                          LostKeyboardFocus="LayerTreeNameEditor_LostKeyboardFocus" />
-                <TextBlock x:Name="LayerTreeKind" Grid.Column="2" Text="{Binding KindLabel}" MaxWidth="94" Margin="8,0,4,0"
-                           FontSize="11" Foreground="#A4B0BD" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                           ToolTip="{Binding KindLabel}" />
+                <StackPanel x:Name="LayerTreeMetadata" Grid.Column="2" Orientation="Horizontal"
+                            VerticalAlignment="Center" Margin="8,0,4,0">
+                    <Border x:Name="LayerTreeLiveBadge" Background="#20413A" CornerRadius="3" Padding="5,1" Margin="0,0,6,0"
+                            Visibility="{Binding IsLiveSwitchChild, Converter={StaticResource BoolToVisibility}}"
+                            ToolTip="Current child of the Layer Switcher" AutomationProperties.Name="Live switcher child">
+                        <TextBlock Text="LIVE" Foreground="#A6F0DF" FontSize="10" FontWeight="SemiBold" />
+                    </Border>
+                    <TextBlock Text="{Binding KindLabel}" MaxWidth="94" FontSize="11" Foreground="#A4B0BD"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding KindLabel}" />
+                </StackPanel>
                 <Button Grid.Column="3" Style="{StaticResource LayerTreeIconButton}" Click="LayerTreeRename_Click"
                         ToolTip="Rename layer (F2)" AutomationProperties.Name="Rename layer">
                     <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" FontSize="12"

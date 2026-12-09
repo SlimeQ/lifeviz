@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,6 +12,12 @@ namespace lifeviz;
 public partial class LayerEditorWindow
 {
     private TextBox? _activeLayerNameEditor;
+
+    internal void UpdateLiveSwitcherRows(IReadOnlySet<Guid> liveChildren)
+    {
+        foreach (var source in EnumerateSources(_viewModel.Sources))
+            source.IsLiveSwitchChild = liveChildren.Contains(source.Id);
+    }
 
     private void LayerTree_PreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -93,8 +100,11 @@ public partial class LayerEditorWindow
 
     private static void SetLayerNameEditing(Grid row, TextBox editor, bool editing)
     {
-        foreach (var label in row.Children.OfType<TextBlock>())
-            label.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var label in row.Children.OfType<FrameworkElement>())
+        {
+            if (label.Name is "LayerTreeName" or "LayerTreeMetadata")
+                label.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
+        }
         editor.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
     }
 

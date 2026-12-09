@@ -6,7 +6,7 @@ Open **Scene Banks…** from the Scene Editor or the main context menu to create
 
 **Duplicate Layer** copies a selected layer or an entire group with its settings intact. Click it below the Scene Tree or press **Ctrl+D** with the tree focused. See [Duplicate a layer](wiki/Configuration-and-Controls.md#duplicate-a-layer).
 
-**Layer Switcher** keeps multiple DJ AutoClips in one scene. Put them in a group, enable Layer Switcher, and cycle its enabled children with **Ctrl+Shift+Left/Right** or the Xbox bumpers while shared layers and microphone input keep running. See [Live layer switching](wiki/Configuration-and-Controls.md#live-layer-switching).
+**Layer Switcher** keeps multiple DJ AutoClips in one scene. Put them in a group, enable Layer Switcher, and cycle its enabled children with **Ctrl+Shift+Left/Right** or the Xbox bumpers while shared layers and microphone input keep running. The Scene Tree marks the active child with **LIVE**. See [Live layer switching](wiki/Configuration-and-Controls.md#live-layer-switching).
 
 **Sync Crates to Media Library…** pulls hosted ZIPs into a shared local folder. Re-pull to update clips in the current scene or active scene-bank slot. Other scenes use the refreshed files the next time you load them. Open a crate's **AutoClip…** options to follow its videos in AutoClips that already use the crate, and choose which clips to omit. See [Syncing remote crates](wiki/Importing-Remote-Crates.md).
 

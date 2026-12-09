@@ -10251,6 +10251,7 @@ public partial class MainWindow : Window
         _fileCapture.Clear();
         
         _sources.Clear();
+        RefreshLayerSwitcherSelections();
         ClearSimulationLayers();
         _lastCompositeFrame = null;
         _passthroughEnabled = preservePassthrough;
@@ -20186,6 +20187,7 @@ public partial class MainWindow : Window
         }
         _fileCapture.Clear();
         _sources.Clear();
+        RefreshLayerSwitcherSelections();
         ClearSimulationLayers();
         _lastCompositeFrame = null;
 
@@ -20947,6 +20949,7 @@ public partial class MainWindow : Window
                 },
                 Enabled = source.Enabled,
                 SwitchChildren = source.SwitchChildren,
+                IsLiveSwitchChild = _liveSwitcherChildren.Contains(source.Id),
                 IndependentFilePlayback = source.IndependentFilePlayback,
                 DisplayName = source.DisplayName,
                 CustomName = source.CustomName,
