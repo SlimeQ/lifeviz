@@ -220,6 +220,25 @@ internal sealed partial class FileCaptureService : IDisposable
         return path;
     }
 
+    internal static void InvalidateCrateMediaCaches(IReadOnlySet<string> paths)
+    {
+        static string GetPath(string key)
+        {
+            int separator = key.IndexOf('\0');
+            return separator < 0 ? key : key[..separator];
+        }
+
+        foreach (string key in VideoProbeTasks.Keys)
+        {
+            if (paths.Contains(GetPath(key))) VideoProbeTasks.TryRemove(key, out _);
+        }
+        foreach (string key in LoopFrameCountTasks.Keys)
+        {
+            if (paths.Contains(GetPath(key))) LoopFrameCountTasks.TryRemove(key, out _);
+        }
+        LoopFrameCache.Invalidate(paths);
+    }
+
     private static void TrimVideoProbeCacheIfNeeded()
     {
         if (VideoProbeTasks.Count <= VideoProbeCacheCapacity)
@@ -4900,6 +4919,28 @@ internal sealed partial class FileCaptureService : IDisposable
                         return frame ?? _lastFrame;
                     }
             
+        internal Action? ReleaseCrateMedia(IReadOnlySet<string> paths)
+        {
+            lock (_lock)
+            {
+                int index = _pendingAdvanceIndex >= 0 ? _pendingAdvanceIndex : _index;
+                if (index >= _paths.Count || !paths.Contains(_paths[index]))
+                    return null;
+
+                if (_current?.TryGetPlaybackState(out var playback) == true)
+                    _pendingStartSeconds = playback.PositionSeconds;
+                _current?.Dispose();
+                _current = null;
+                _pendingAdvanceTask = null;
+                _pendingAdvanceIndex = -1;
+                _hasError = false;
+                _errorStreak = 0;
+                _offlineProbeDeadlineTimestamp = 0;
+                _offlineProbeBudgetExhausted = false;
+                return () => ScheduleProbe(index);
+            }
+        }
+
         public void Restart()
         {
             _hasError = false;
@@ -5263,10 +5304,10 @@ internal sealed partial class FileCaptureService : IDisposable
                     }
                     else SubtitleStatus = codec == null ? "No embedded subtitle at this track" : "Bitmap subtitles require an external SRT";
                 }
-                // Keep seeks just before EOF so the non-looping decoder can publish
-                // a frame before advancing, rather than normalize back to time zero.
-                session.SetInitialPlaybackOffsetSeconds(Math.Min(_pendingStartSeconds, Math.Max(0, probe.DurationSeconds - 0.1)));
             }
+            // Keep seeks just before EOF so the non-looping decoder can publish
+            // a frame before advancing, rather than normalize back to time zero.
+            session.SetInitialPlaybackOffsetSeconds(Math.Min(_pendingStartSeconds, Math.Max(0, probe.DurationSeconds - 0.1)));
             session.SetMasterAudio(_masterAudioEnabled, _masterAudioVolume);
             session.SetLiveAudioAnalysisEnabled(_liveAudioAnalysisEnabled);
             session.SetAudioVolume(_audioVolume);
@@ -5596,6 +5637,43 @@ internal sealed partial class FileCaptureService : IDisposable
             foreach (string path in paths)
             {
                 BeatLoopPlayer.Prefetch(path, resolver(path), targetWidth, targetHeight, fitMode);
+            }
+        }
+
+        internal Action? ReleaseCrateMedia(IReadOnlySet<string> paths)
+        {
+            lock (_stateLock)
+            {
+                if (_disposed) return null;
+
+                if (_handoffOutgoingPath != null && paths.Contains(_handoffOutgoingPath))
+                {
+                    DisposeHandoffOutgoing(background: false, releaseFile: true);
+                    ClearHandoffTimingState();
+                }
+
+                if (_pendingClip is { } pending && paths.Contains(pending.Path))
+                {
+                    _pendingClip = null;
+                    return () => QueueClipPreparation(new PendingClipRequest(
+                        pending.Path, GetVideoProbeAsync(pending.Path), pending.RequestedClipSeconds,
+                        pending.RandomUnit, pending.LoopSelectedFile, pending.PlayWholeFile,
+                        pending.ExplicitStartSeconds, pending.ElapsedSeconds));
+                }
+
+                string? path = _currentPath;
+                if (_current == null || path == null || !paths.Contains(path)) return null;
+
+                double now = GetTimelineSeconds();
+                SettleResumeWarmupHold(now);
+                bool preparing = _phaseAwaitingFirstFrame;
+                double elapsed = preparing ? _pendingPhaseElapsedSeconds : Math.Max(0, now - _phaseStartSeconds);
+                double duration = preparing ? _pendingPhaseDurationSeconds : _phaseEndSeconds - _phaseStartSeconds;
+                double position = _current.TryGetPlaybackState(out var playback) ? playback.PositionSeconds : 0;
+                DisposeCurrent(background: false, releaseFile: true);
+                _offlineProbeDeadlineTimestamp = 0;
+                _offlineProbeBudgetExhausted = false;
+                return () => QueueSpecificClip(path, position, Math.Max(elapsed + 0.05, duration), elapsed);
             }
         }
 
@@ -6973,7 +7051,7 @@ internal sealed partial class FileCaptureService : IDisposable
             _handoffOutgoingPhaseEndSeconds = 0;
         }
 
-        private void DisposeHandoffOutgoing(bool background)
+        private void DisposeHandoffOutgoing(bool background, bool releaseFile = false)
         {
             IAutoClipPlayback? outgoing = _handoffOutgoing;
             _handoffOutgoing = null;
@@ -6991,11 +7069,12 @@ internal sealed partial class FileCaptureService : IDisposable
             }
             else
             {
-                outgoing.Dispose();
+                if (releaseFile && outgoing is BeatLoopClip tempo) tempo.DisposeImmediately();
+                else outgoing.Dispose();
             }
         }
 
-        private void DisposeCurrent(bool background)
+        private void DisposeCurrent(bool background, bool releaseFile = false)
         {
             IAutoClipPlayback? previous = _current;
             _current = null;
@@ -7012,7 +7091,8 @@ internal sealed partial class FileCaptureService : IDisposable
             }
             else
             {
-                previous.Dispose();
+                if (releaseFile && previous is BeatLoopClip tempo) tempo.DisposeImmediately();
+                else previous.Dispose();
             }
         }
 

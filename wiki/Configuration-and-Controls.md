@@ -22,7 +22,7 @@ Each press takes effect once. If a controller disconnects, the current scene kee
 
 The bank uses the microphone selected under **Audio Source** before loading, or the Windows default input if that selection is unavailable. Media audio is muted while the bank is active. LifeViz saves pending editor changes before taking the bank live and suspends scene autosave until the bank is unloaded. Failed loads and switches leave the current scene live. The app logs menu-launched banks in `%APPDATA%\lifeviz\logs\lifeviz.log` and command-line banks in `scene-bank.log` in the same folder.
 
-**Sync Crates to Media Library…** in the output window right-click menu downloads selected ZIPs into one shared local library. It leaves the current scene alone. See [Syncing remote crates](Importing-Remote-Crates.md).
+**Sync Crates to Media Library…** in the output window right-click menu downloads selected ZIPs into one shared local library. The open scene, including an active scene-bank slot, picks up updated clips in place. See [Syncing remote crates](Importing-Remote-Crates.md).
 
 **Update to Latest Release...** opens its confirmation, ready, and error dialogs with the window that opened App Controls. Starting an update from the Scene Editor keeps the prompts on the editor's monitor; main-window updates show them on the main window's monitor. If the initiating editor closes during a download, later prompts fall back to the main window.
 

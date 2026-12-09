@@ -193,7 +193,7 @@ internal sealed partial class FileCaptureService
     }
 
     /// <summary>Disposes a layer's synced player (sync turned off, layer removed).</summary>
-    public void ReleaseTempoLayer(Guid layerId)
+    public void ReleaseTempoLayer(Guid layerId, bool immediate = false)
     {
         BeatLoopPlayer? player = null;
         lock (_lock)
@@ -206,7 +206,8 @@ internal sealed partial class FileCaptureService
 
         if (player != null)
         {
-            MediaDisposalQueue.Enqueue(player, "tempo loop released");
+            if (immediate) player.DisposeImmediately();
+            else MediaDisposalQueue.Enqueue(player, "tempo loop released");
         }
     }
 
@@ -330,6 +331,7 @@ internal sealed partial class FileCaptureService
 
         public int LoopBeats => _player.LoopBeats;
         public void Dispose() => _player.Dispose();
+        public void DisposeImmediately() => _player.DisposeImmediately();
     }
 
     /// <summary>
@@ -960,23 +962,27 @@ internal sealed partial class FileCaptureService
             _lastRestartTimestamp = Stopwatch.GetTimestamp();
         }
 
-        private void DisposeDecoderNoLock()
+        private void DisposeDecoderNoLock(bool immediate = false)
         {
             LoopStreamDecoder? decoder = _decoder;
             _decoder = null;
             if (decoder != null)
             {
-                MediaDisposalQueue.Enqueue(decoder, "tempo loop decoder");
+                if (immediate) decoder.Dispose();
+                else MediaDisposalQueue.Enqueue(decoder, "tempo loop decoder");
             }
         }
 
-        public void Dispose()
+        public void Dispose() => DisposeCore(immediate: false);
+        public void DisposeImmediately() => DisposeCore(immediate: true);
+
+        private void DisposeCore(bool immediate)
         {
             lock (_sync)
             {
                 if (_disposed) return;
                 _disposed = true;
-                DisposeDecoderNoLock();
+                DisposeDecoderNoLock(immediate);
                 _cacheEntry = null;
             }
         }
@@ -1579,6 +1585,15 @@ internal sealed partial class FileCaptureService
                     EvictToFitNoLock(0, protect: null);
                     PumpNoLock();
                 }
+            }
+        }
+
+        public static void Invalidate(IReadOnlySet<string> paths)
+        {
+            lock (Sync)
+            {
+                foreach (Entry entry in Entries.Values.Where(entry => paths.Contains(entry.Key.Path)).ToArray())
+                    RemoveNoLock(entry);
             }
         }
 

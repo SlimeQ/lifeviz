@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -14,6 +15,72 @@ namespace lifeviz;
 public partial class MainWindow
 {
     private Window? _remoteCrateWindow;
+
+    // The dispatcher keeps capture from reopening a file during the Windows
+    // sharing-violation retry. Downloads, hashing and ordinary writes run off-thread.
+    private void RefreshCrateMedia(IReadOnlySet<string> paths, Action retryLocked)
+    {
+        if (_isShuttingDown)
+        {
+            retryLocked();
+            return;
+        }
+
+        var reload = new List<Action>();
+        try
+        {
+            foreach (var source in EnumerateSources(_sources))
+            {
+                if (source.Type == CaptureSource.SourceType.File &&
+                    source.FilePath is { } path && paths.Contains(path))
+                {
+                    reload.Add(() =>
+                    {
+                        if (_fileCapture.TryGetOrAdd(path, out var info, out var error))
+                        {
+                            // Retain the visible frame until the replacement can decode.
+                            source.UpdateFileDimensions(info.Width, info.Height);
+                            source.HasError = false;
+                            source.MissedFrames = 0;
+                            source.LastObservedFrameToken = 0;
+                            source.AddedUtc = DateTime.UtcNow;
+                            ApplySourceVideoAudioState(source);
+                        }
+                        else
+                        {
+                            Logger.Warn($"Could not reopen crate media {path}: {error}");
+                        }
+                    });
+                    _fileCapture.ReleaseTempoLayer(source.Id, immediate: true);
+                    _fileCapture.Remove(path);
+                    continue;
+                }
+
+                var reopen = source.VideoSequence?.ReleaseCrateMedia(paths)
+                    ?? source.AutoClip?.ReleaseCrateMedia(paths);
+                if (reopen != null)
+                {
+                    reload.Add(reopen);
+                    source.HasError = false;
+                    source.MissedFrames = 0;
+                    source.RetryInitializationAttempted = false;
+                    source.AddedUtc = DateTime.UtcNow;
+                }
+            }
+
+            FileCaptureService.InvalidateCrateMediaCaches(paths);
+            retryLocked();
+        }
+        finally
+        {
+            foreach (var reopen in reload) reopen();
+            if (reload.Count > 0)
+            {
+                ApplySourceDecodeActivation();
+                UpdatePrimaryAspectIfNeeded();
+            }
+        }
+    }
     private sealed record CrateLibraryPreferences(string Url, string Folder);
     private static string CrateLibraryPreferencesPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "lifeviz", "crate-library.json");
@@ -164,12 +231,14 @@ public partial class MainWindow
             {
                 status.Text = "Preparing download…";
                 var progress = new Progress<string>(message => { if (active != null) status.Text = message; });
-                var result = await Task.Run(() => RemoteCrateImport.PullAsync(destination, selected, progress, ct), ct);
+                var result = await Task.Run(() => RemoteCrateImport.PullAsync(destination, selected, progress, ct,
+                    refreshMedia: (paths, retryLocked) => Dispatcher.InvokeAsync(
+                        () => RefreshCrateMedia(paths, retryLocked)).Task), ct);
                 imported = result.Folder;
                 bool remembered = SaveCrateLibraryPreferences(RemoteCrateImport.ParseAddress(address), destination);
                 status.Text = result.Skipped.Count == 0
                     ? $"{result.Changed} file(s) added or updated. Library ready offline."
-                    : $"{result.Changed} updated, {result.Skipped.Count} skipped. Close scenes using those clips and pull again. First skipped: {result.Skipped[0]}";
+                    : $"{result.Changed} updated, {result.Skipped.Count} skipped. If another app has a skipped file open, close it and pull again. First skipped: {result.Skipped[0]}";
                 if (!remembered) status.Text += " Couldn’t remember the source and folder.";
             });
         };

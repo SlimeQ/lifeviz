@@ -20,7 +20,7 @@ internal static partial class SmokeTestRunner
             {
                 window = new MainWindow();
                 window.RunFileReplacementChecks(directory);
-                Console.WriteLine("File replacement smoke passed: live replacement, nested identity/settings, new pixels/dimensions, failed loads, draft apply, and persistence.");
+                Console.WriteLine("File replacement smoke passed: live replacement, nested identity/settings, new pixels/dimensions, failed loads, draft apply, persistence, and live crate refresh.");
             }
             catch (Exception ex) { failure = ex; Console.WriteLine(ex); }
             finally

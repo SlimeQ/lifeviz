@@ -27,12 +27,21 @@ try
     Check(Directory.EnumerateFiles(first.Folder, "*.bin", SearchOption.AllDirectories).Count() == 0, "ignore non-media");
     server.Revision = 2;
     var refreshed = new UriBuilder(links[0]) { Query = "v=2" }.Uri;
-    var second = await RemoteCrateImport.PullAsync(root.FullName, [links[1], refreshed], null, default, http);
+    string added = Path.Combine(stable, "new.webm");
+    var second = await RemoteCrateImport.PullAsync(root.FullName, [links[1], refreshed], null, default, http,
+        refreshMedia: (paths, retry) =>
+        {
+            Check(paths.SetEquals([video, added]) && File.ReadAllText(video) == "updated media",
+                "only changed paths are refreshed after an ordinary replacement");
+            retry();
+            return Task.CompletedTask;
+        });
     Check(second.Folder == first.Folder && second.Changed == 2 && second.Skipped.Count == 0,
         "changed query and archive order do not fork paths; unchanged preset is not replaced");
     Check(File.ReadAllText(video) == "updated media" && File.ReadAllText(retained) == "legacy clip"
         && File.Exists(Path.Combine(stable, "new.webm")), "re-pull overwrites matching paths, adds new clips, retains old clips");
-    var repeat = await RemoteCrateImport.PullAsync(root.FullName, [refreshed], null, default, http);
+    var repeat = await RemoteCrateImport.PullAsync(root.FullName, [refreshed], null, default, http,
+        refreshMedia: (_, _) => throw new Exception("identical payload triggered a decoder refresh"));
     Check(repeat.Changed == 0 && repeat.Skipped.Count == 0, "same payload does not rewrite library files");
     Check(RemoteCrateImport.ArchiveFolderName(refreshed) !=
         RemoteCrateImport.ArchiveFolderName(new Uri("http://media-server:8000/another/show-dj-loops.zip")),
@@ -62,9 +71,18 @@ try
             Check(locked.Changed == 0 && locked.Skipped.Count == 1
                 && File.ReadAllText(video) == "updated media", "Windows read lock preserves the old clip");
         }
-        var unlocked = await RemoteCrateImport.PullAsync(root.FullName, [links[0]], null, default, http);
+        using var liveReader = new FileStream(video, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var unlocked = await RemoteCrateImport.PullAsync(root.FullName, [links[0]], null, default, http,
+            refreshMedia: (paths, retry) =>
+            {
+                Check(paths.SetEquals([video]) && File.ReadAllText(video) == "updated media",
+                    "sharing violation is handed to the loaded scene before retrying");
+                liveReader.Dispose();
+                retry();
+                return Task.CompletedTask;
+            });
         Check(unlocked.Changed == 1 && unlocked.Skipped.Count == 0
-            && File.ReadAllText(video) == "synthetic loop", "retry after closing the clip replaces it in place");
+            && File.ReadAllText(video) == "synthetic loop", "retry after releasing the decoder replaces the clip in place");
         Console.WriteLine("Passed: Windows locked clip and retry.");
     }
     Console.WriteLine("Passed: discovery, stable paths, changed clip refresh, removed clip retention, no-op repeat and failed/canceled staging.");

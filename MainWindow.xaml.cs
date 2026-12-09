@@ -11808,7 +11808,11 @@ public partial class MainWindow : Window
                         var value = fileFrame.Value;
                         frame = new SourceFrame(value.OverlayDownscaled, value.DownscaledWidth, value.DownscaledHeight,
                             value.OverlaySource, value.SourceWidth, value.SourceHeight, value.FrameToken, value.FramePublishTimestamp);
-                        source.UpdateFileDimensions(value.SourceWidth, value.SourceHeight);
+                        if (source.FileWidth != value.SourceWidth || source.FileHeight != value.SourceHeight)
+                        {
+                            source.UpdateFileDimensions(value.SourceWidth, value.SourceHeight);
+                            _primaryAspectRefreshPending = true;
+                        }
                         source.HasError = false;
                         source.MissedFrames = 0;
                         if (!source.FirstFrameReceived)

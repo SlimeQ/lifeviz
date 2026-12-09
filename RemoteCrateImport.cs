@@ -97,7 +97,8 @@ internal static class RemoteCrateImport
     internal sealed record PullResult(string Folder, int Changed, IReadOnlyList<string> Skipped);
 
     internal static async Task<PullResult> PullAsync(string libraryFolder, IReadOnlyList<Uri> archives,
-        IProgress<string>? progress, CancellationToken ct, HttpClient? client = null)
+        IProgress<string>? progress, CancellationToken ct, HttpClient? client = null,
+        Func<IReadOnlySet<string>, Action, Task>? refreshMedia = null)
     {
         if (archives.Count is < 1 or > MaxArchives || archives.Any(u => !IsWebAddress(u) || !IsZip(u)))
             throw new InvalidDataException("Select one or more ZIPs from the crate page.");
@@ -191,28 +192,55 @@ internal static class RemoteCrateImport
             }
 
             ct.ThrowIfCancellationRequested();
-            int changed = 0;
+            var changed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var locked = new List<(string File, string Local, string Display)>();
             var skipped = new List<string>();
             foreach (var item in updates)
             {
                 try
                 {
-                    // Check again just before publication. Do not follow a library symlink or junction.
+                    // Check before hashing and again at publication. Do not follow library links.
                     VerifyLibraryDestination(crates, item.Display);
-                    Directory.CreateDirectory(Path.GetDirectoryName(item.Local)!);
-                    if (File.Exists(item.Local))
-                    {
-                        if (FilesMatch(item.File, item.Local)) continue;
-                        File.Replace(item.File, item.Local, destinationBackupFileName: null);
-                    }
-                    else
-                        File.Move(item.File, item.Local);
-                    changed++;
+                    if (!File.Exists(item.Local) || !FilesMatch(item.File, item.Local))
+                        Publish(item, allowRetry: refreshMedia != null);
                 }
                 catch (IOException) { skipped.Add(item.Display); }
                 catch (UnauthorizedAccessException) { skipped.Add(item.Display); }
             }
-            return new PullResult(crates, changed, skipped);
+
+            if (refreshMedia != null && (changed.Count > 0 || locked.Count > 0))
+            {
+                var affected = new HashSet<string>(changed, StringComparer.OrdinalIgnoreCase);
+                affected.UnionWith(locked.Select(item => item.Local));
+                await refreshMedia(affected, () =>
+                {
+                    foreach (var item in locked)
+                        Publish(item, allowRetry: false);
+                }).ConfigureAwait(false);
+            }
+
+            return new PullResult(crates, changed.Count, skipped);
+
+            void Publish((string File, string Local, string Display) item, bool allowRetry)
+            {
+                try
+                {
+                    VerifyLibraryDestination(crates, item.Display);
+                    Directory.CreateDirectory(Path.GetDirectoryName(item.Local)!);
+                    if (File.Exists(item.Local))
+                        File.Replace(item.File, item.Local, destinationBackupFileName: null);
+                    else
+                        File.Move(item.File, item.Local);
+                    changed.Add(item.Local);
+                }
+                catch (IOException ex) when (allowRetry && OperatingSystem.IsWindows() &&
+                                             (ex.HResult & 0xffff) is 32 or 33)
+                {
+                    locked.Add(item);
+                }
+                catch (IOException) { skipped.Add(item.Display); }
+                catch (UnauthorizedAccessException) { skipped.Add(item.Display); }
+            }
         }
         finally
         {

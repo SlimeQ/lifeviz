@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Linq;
 using System.Text.Json;
 using System.Windows.Media;
@@ -96,6 +99,82 @@ public partial class MainWindow
         var roundTrip = LayerConfigFile.Parse(JsonSerializer.Serialize(Snapshot())).ToEditorSources();
         Require(roundTrip[0].Children[1].FilePath == first && roundTrip[0].Children[1].DisplayName == "first.png" && roundTrip[0].Children[1].Scale == 1.7 &&
             roundTrip[0].Children[1].Animations.Single().StartAngleDegrees == 37, "Scene export/import lost replacement settings.");
+
+        // A crate refresh must keep the same authored layer and display name.
+        source.SetDisplayName("Live crate still");
+        string stagedImage = WriteImage("crate-update.png", 12, 4, 0, 255);
+        RefreshCrateMedia(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { first },
+            () => File.Replace(stagedImage, first, null));
+        var refreshed = _fileCapture.CaptureFrame(first, 12, 4, FitMode.Stretch);
+        Require(ReferenceEquals(group.Children[1], source) && source.FilePath == first &&
+            source.DisplayName == "Live crate still" && source.FileWidth == 12 &&
+            refreshed?.OverlayDownscaled[1] == 255, "Crate refresh did not replace the loaded still in place.");
+
+        TestLiveCrateVideo();
+
+        void TestLiveCrateVideo()
+        {
+            string video = WriteVideo("active.mp4", "red");
+            string staged = WriteVideo("crate-update.mp4", "blue");
+            string other = WriteVideo("unchanged.mp4", "red");
+            Require(_fileCapture.TryGetOrAdd(video, out var info, out var loadError), loadError ?? "Could not load crate video.");
+            Require(_fileCapture.TryGetOrAdd(other, out var otherInfo, out loadError), loadError ?? "Could not load unchanged video.");
+            var direct = CaptureSource.CreateFile(info.Path, "Live crate video", info.Width, info.Height);
+            var unchanged = CaptureSource.CreateFile(otherInfo.Path, "Unchanged video", otherInfo.Width, otherInfo.Height);
+            var movie = new MoviePlaylistEntry { FilePath = video };
+            var playlist = new MoviePlaylistSettings { Movies = [new() { FilePath = other }, movie] };
+            var sequence = new FileCaptureService.VideoSequenceSession([other, video], playlist);
+            using var auto = new FileCaptureService.AutoClipSession([video], 30, 30, 0, 0);
+            var playlistSource = CaptureSource.CreateVideoSequence(sequence);
+            var autoSource = CaptureSource.CreateAutoClip(auto, 30, 30, 0, 0);
+            _sources.AddRange([direct, unchanged, playlistSource, autoSource]);
+            Require(sequence.JumpToMovie(movie.Id, 0.4), "Could not select the second movie.");
+
+            CheckClip("direct", () => _fileCapture.CaptureFrame(video, 64, 64, FitMode.Stretch), blue: false);
+            CheckClip("unchanged", () => _fileCapture.CaptureFrame(other, 64, 64, FitMode.Stretch), blue: false);
+            CheckClip("playlist", () => sequence.CaptureFrame(64, 64, FitMode.Stretch, false), blue: false);
+            CheckClip("AutoClip", () => auto.CaptureFrame(64, 64, FitMode.Stretch, false), blue: false);
+            DateTime unchangedLoadTime = unchanged.AddedUtc;
+            RefreshCrateMedia(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { video },
+                () => File.Replace(staged, video, null));
+
+            CheckClip("direct", () => _fileCapture.CaptureFrame(video, 64, 64, FitMode.Stretch), blue: true);
+            CheckClip("playlist", () => sequence.CaptureFrame(64, 64, FitMode.Stretch, false), blue: true);
+            CheckClip("AutoClip", () => auto.CaptureFrame(64, 64, FitMode.Stretch, false), blue: true);
+            Require(sequence.GetBookmark().movieId == movie.Id && auto.CurrentPath == video &&
+                direct.DisplayName == "Live crate video" && unchanged.AddedUtc == unchangedLoadTime,
+                "Crate refresh reset the playlist or disturbed the unchanged decoder.");
+        }
+
+        void CheckClip(string label, Func<FileCaptureService.FileCaptureFrame?> capture, bool blue)
+        {
+            var timer = Stopwatch.StartNew();
+            while (timer.Elapsed < TimeSpan.FromSeconds(8))
+            {
+                if (capture() is { } frame)
+                {
+                    byte[] pixels = frame.OverlayDownscaled;
+                    if (pixels[blue ? 0 : 2] > 220 && pixels[blue ? 2 : 0] < 30) return;
+                }
+                Thread.Sleep(15);
+            }
+            throw new InvalidOperationException($"{label} never displayed the {(blue ? "updated" : "original")} crate video.");
+        }
+
+        string WriteVideo(string name, string color)
+        {
+            string path = Path.Combine(directory, name);
+            var start = new ProcessStartInfo("ffmpeg") { CreateNoWindow = true, RedirectStandardError = true };
+            foreach (string arg in new[] { "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+                "-i", $"color={color}:size=64x64:rate=10:duration=20", "-c:v", "libx264", "-preset", "ultrafast", path })
+                start.ArgumentList.Add(arg);
+
+            using var process = FfmpegProcessManager.Shared.Start(start);
+            var stderr = process.StandardError.ReadToEndAsync();
+            Require(process.WaitForExit(10000) && process.ExitCode == 0, "Could not generate " + name);
+            Require(stderr.GetAwaiter().GetResult().Length == 0, "FFmpeg reported a fixture error.");
+            return path;
+        }
 
         LayerConfigFile Snapshot() => LayerConfigFile.FromEditorSources(BuildLayerEditorSources(), Array.Empty<LayerEditorSimulationLayer>(), GetProjectSettingsForEditor());
         static void Require(bool condition, string message)
