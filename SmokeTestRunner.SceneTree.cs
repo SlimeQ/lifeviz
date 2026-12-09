@@ -26,7 +26,7 @@ internal static partial class SmokeTestRunner
             {
                 window = new MainWindow();
                 window.RunSceneTreeChecks(previewPath);
-                Console.WriteLine("Scene Tree smoke passed: row layout, Enter/Escape, source and simulation toggles, draft isolation, all source kinds, saved custom names, and live switcher status.");
+                Console.WriteLine("Scene Tree smoke passed: row layout, Enter/Escape, source and simulation toggles, draft isolation, all source kinds, saved custom names, live switcher status, and explicit Go Live controls.");
             }
             catch (Exception ex) { failure = ex; Console.WriteLine(ex); }
             finally
@@ -134,6 +134,27 @@ public partial class LayerEditorWindow
         Check(IsBadgeVisible(clip) && !IsBadgeVisible(alternate) && clip.Enabled && alternate.Enabled,
             "The initial badge did not distinguish the selected child from other enabled choices.");
         var clipRow = FindLayerTreeRow(SceneTree, clip)!;
+        var alternateRow = FindLayerTreeRow(SceneTree, alternate)!;
+        FindAncestor<TreeViewItem>(alternateRow)!.IsSelected = true;
+        Check(IsBadgeVisible(clip) && !IsBadgeVisible(alternate),
+            "Selecting a switcher child for editing changed the live child.");
+        SetSelectedSource(clip);
+        Check(StatusSlot(shared).Visibility == Visibility.Collapsed &&
+            GoLiveButton(clip).Visibility == Visibility.Collapsed && GoLiveButton(alternate).IsEnabled,
+            "Go Live was not limited to available switcher children.");
+        GoLiveButton(alternate).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(IsBadgeVisible(alternate) && !IsBadgeVisible(clip) && ReferenceEquals(_viewModel.SelectedSource, clip),
+            "Go Live did not switch immediately or changed the editor selection.");
+
+        Toggle(clip);
+        Check(!GoLiveButton(clip).IsEnabled && StatusSlot(clip).Visibility == Visibility.Visible,
+            "A disabled child retained an enabled Go Live control.");
+        GoLiveButton(clip).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(IsBadgeVisible(alternate), "A disabled child accepted Go Live.");
+        Toggle(clip);
+        GoLiveButton(clip).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(IsBadgeVisible(clip) && _viewModel.SelectedSource == clip, "Go Live did not return to the first child.");
+
         StartLayerRename(clipRow);
         var editing = clipRow.Children.OfType<TextBox>().Single();
         editing.Text = "In progress";
@@ -144,7 +165,9 @@ public partial class LayerEditorWindow
             "Switching did not move the badge independently of checkboxes and inline editing.");
         FinishLayerRename(editing, commit: false, focusRow: true);
         Toggle(clip.Parent!);
-        Check(!IsBadgeVisible(clip) && !IsBadgeVisible(alternate), "A disabled switcher still showed a live child.");
+        Check(!IsBadgeVisible(clip) && !IsBadgeVisible(alternate) &&
+            !GoLiveButton(clip).IsEnabled && !GoLiveButton(alternate).IsEnabled,
+            "A disabled switcher still had a live child or accepted Go Live.");
         Toggle(clip.Parent!);
         Check(IsBadgeVisible(alternate), "Re-enabling a switcher did not restore its live badge.");
         switchNext();
@@ -183,6 +206,9 @@ public partial class LayerEditorWindow
 
         SetLiveModeForSmoke(false);
         _viewModel.LiveMode = false;
+        Check(!GoLiveButton(alternate).IsEnabled, "Draft Mode should not offer a live switch.");
+        GoLiveButton(alternate).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(IsBadgeVisible(clip), "Draft Mode sent a live switch.");
         Rename(clip, "Draft set name", Key.Enter);
         Toggle(clip);
         var live = _owner.BuildLayerEditorSources().SelectMany(source => source.Children).Single(item => item.Id == clipId);
@@ -201,10 +227,15 @@ public partial class LayerEditorWindow
             layer.Kind == kind && layer.CustomName == $"Named {kind}" && layer.TreeLabel == layer.CustomName)),
             "A source type lost its custom name in scene save/load.");
 
-        bool IsBadgeVisible(LayerEditorSource model)
+        bool IsBadgeVisible(LayerEditorSource model) =>
+            StatusSlot(model).Children.OfType<Border>().Single().Visibility == Visibility.Visible;
+
+        Button GoLiveButton(LayerEditorSource model) => StatusSlot(model).Children.OfType<Button>().Single();
+
+        Grid StatusSlot(LayerEditorSource model)
         {
-            var row = FindLayerTreeRow(SceneTree, model) ?? throw new InvalidOperationException("Badge row is missing.");
-            return row.Children.OfType<StackPanel>().Single().Children.OfType<Border>().Single().Visibility == Visibility.Visible;
+            var row = FindLayerTreeRow(SceneTree, model) ?? throw new InvalidOperationException("Switcher row is missing.");
+            return row.Children.OfType<StackPanel>().Single().Children.OfType<Grid>().Single();
         }
 
         void Rename(object model, string name, Key key)

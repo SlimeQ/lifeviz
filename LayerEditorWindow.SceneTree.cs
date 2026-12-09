@@ -13,10 +13,20 @@ public partial class LayerEditorWindow
 {
     private TextBox? _activeLayerNameEditor;
 
-    internal void UpdateLiveSwitcherRows(IReadOnlySet<Guid> liveChildren)
+    internal void UpdateLayerSwitcherRows(IReadOnlyDictionary<Guid, LayerSwitcherChildState> children)
     {
         foreach (var source in EnumerateSources(_viewModel.Sources))
-            source.IsLiveSwitchChild = liveChildren.Contains(source.Id);
+            source.SwitcherChildState = children.GetValueOrDefault(source.Id);
+    }
+
+    private void LayerTreeGoLive_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ShouldApplyLive() ||
+            sender is not Button { DataContext: LayerEditorSource { Parent: { } group, CanGoLive: true } child })
+            return;
+
+        e.Handled = true;
+        _owner.GoLiveWithSwitcherChildFromEditor(group.Id, child.Id);
     }
 
     private void LayerTree_PreviewKeyDown(object sender, KeyEventArgs e)

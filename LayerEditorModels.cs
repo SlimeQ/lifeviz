@@ -23,6 +23,14 @@ internal enum LayerEditorSourceKind
     ProjectM
 }
 
+internal enum LayerSwitcherChildState
+{
+    None,
+    Unavailable,
+    Available,
+    Live
+}
+
 internal enum LayerEditorSimulationItemKind
 {
     Layer,
@@ -561,7 +569,7 @@ internal sealed class LayerEditorSource : LayerEditorNotify
     private string _pendingRotationDirection = "Clockwise";
     private bool _enabled = true;
     private bool _switchChildren;
-    private bool _isLiveSwitchChild;
+    private LayerSwitcherChildState _switcherChildState;
     private LayerEditorSimulationLayer? _selectedSimulationLayer;
     private bool _isExpanded = true;
     private bool _isSelected;
@@ -997,11 +1005,21 @@ internal sealed class LayerEditorSource : LayerEditorNotify
 
     public bool IndependentFilePlayback { get; set; }
 
-    public bool IsLiveSwitchChild
+    public LayerSwitcherChildState SwitcherChildState
     {
-        get => _isLiveSwitchChild;
-        set => SetField(ref _isLiveSwitchChild, value);
+        get => _switcherChildState;
+        set
+        {
+            if (!SetField(ref _switcherChildState, value)) return;
+            OnPropertyChanged(nameof(IsSwitcherChild));
+            OnPropertyChanged(nameof(IsLiveSwitchChild));
+            OnPropertyChanged(nameof(CanGoLive));
+        }
     }
+
+    public bool IsSwitcherChild => SwitcherChildState != LayerSwitcherChildState.None;
+    public bool IsLiveSwitchChild => SwitcherChildState == LayerSwitcherChildState.Live;
+    public bool CanGoLive => SwitcherChildState == LayerSwitcherChildState.Available;
 
     public bool SwitchChildren
     {
@@ -1915,7 +1933,9 @@ internal sealed class LayerEditorSimulationLayer : LayerEditorNotify
     public string TypeLabel => SimulationEffectSettings.DisplayName(LayerType.ToString());
 
     public string KindLabel => IsGroup ? "Sim Group" : TypeLabel;
+    public bool IsSwitcherChild => false;
     public bool IsLiveSwitchChild => false;
+    public bool CanGoLive => false;
 
     public string TreeLabel => string.IsNullOrWhiteSpace(Name)
         ? (IsGroup ? "Sim Group" : TypeLabel)

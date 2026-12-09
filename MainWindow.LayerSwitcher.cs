@@ -10,16 +10,16 @@ namespace lifeviz;
 
 public partial class MainWindow
 {
-    private readonly HashSet<Guid> _liveSwitcherChildren = new();
+    private readonly Dictionary<Guid, LayerSwitcherChildState> _switcherChildren = new();
 
     // Selection is independent of the editor's enabled flags. Keep the live child
     // by reference so moving an entry around in the tree does not change the show.
     private bool RefreshLayerSwitcherSelections()
     {
         bool simulationChanged = false;
-        _liveSwitcherChildren.Clear();
+        _switcherChildren.Clear();
         foreach (var source in _sources) Visit(source, suppressed: false, ancestorsEnabled: true);
-        _layerEditorWindow?.UpdateLiveSwitcherRows(_liveSwitcherChildren);
+        _layerEditorWindow?.UpdateLayerSwitcherRows(_switcherChildren);
         return simulationChanged;
 
         void Visit(CaptureSource source, bool suppressed, bool ancestorsEnabled)
@@ -38,12 +38,29 @@ public partial class MainWindow
             }
 
             bool enabled = ancestorsEnabled && source.IsEnabledInScene;
-            if (enabled && source.SelectedSwitchChild is { } liveChild)
-                _liveSwitcherChildren.Add(liveChild.Id);
-
             foreach (var child in source.Children)
-                Visit(child, suppressed || (source.SwitchChildren && !ReferenceEquals(source.SelectedSwitchChild, child)), enabled);
+            {
+                bool selected = ReferenceEquals(source.SelectedSwitchChild, child);
+                if (source.SwitchChildren)
+                {
+                    _switcherChildren[child.Id] = !enabled || !child.Enabled
+                        ? LayerSwitcherChildState.Unavailable
+                        : selected ? LayerSwitcherChildState.Live : LayerSwitcherChildState.Available;
+                }
+
+                Visit(child, suppressed || (source.SwitchChildren && !selected), enabled);
+            }
         }
+    }
+
+    internal void GoLiveWithSwitcherChildFromEditor(Guid groupId, Guid childId)
+    {
+        if (_sceneBankTransition || _switcherChildren.GetValueOrDefault(childId) != LayerSwitcherChildState.Available)
+            return;
+
+        var group = FindSourceById(groupId);
+        if (group != null && group.Children.FirstOrDefault(child => child.Id == childId) is { } target)
+            SelectLayerSwitcherChild(group, target);
     }
 
     internal void UpdateLayerSwitcherFromEditor(Guid id, bool enabled)

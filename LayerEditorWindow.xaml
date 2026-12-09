@@ -284,11 +284,45 @@
                          LostKeyboardFocus="LayerTreeNameEditor_LostKeyboardFocus" />
                 <StackPanel x:Name="LayerTreeMetadata" Grid.Column="2" Orientation="Horizontal"
                             VerticalAlignment="Center" Margin="8,0,4,0">
-                    <Border x:Name="LayerTreeLiveBadge" Background="#20413A" CornerRadius="3" Padding="5,1" Margin="0,0,6,0"
-                            Visibility="{Binding IsLiveSwitchChild, Converter={StaticResource BoolToVisibility}}"
-                            ToolTip="Current child of the Layer Switcher" AutomationProperties.Name="Live switcher child">
-                        <TextBlock Text="LIVE" Foreground="#A6F0DF" FontSize="10" FontWeight="SemiBold" />
-                    </Border>
+                    <Grid x:Name="LayerTreeSwitcherAction" Width="57" Height="22" Margin="0,0,6,0"
+                          Visibility="{Binding IsSwitcherChild, Converter={StaticResource BoolToVisibility}}">
+                        <Border x:Name="LayerTreeLiveBadge" Background="#20413A" CornerRadius="3" Padding="6,1"
+                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Visibility="{Binding IsLiveSwitchChild, Converter={StaticResource BoolToVisibility}}"
+                                ToolTip="Current child of the Layer Switcher" AutomationProperties.Name="Live switcher child">
+                            <TextBlock Text="LIVE" Foreground="#A6F0DF" FontSize="10" FontWeight="SemiBold" />
+                        </Border>
+                        <Button x:Name="LayerTreeGoLive" Content="Go Live" Click="LayerTreeGoLive_Click"
+                                Focusable="False" Margin="0" Padding="3,0" FontSize="11"
+                                AutomationProperties.Name="{Binding TreeLabel, StringFormat='Go live with {0}'}"
+                                ToolTipService.ShowOnDisabled="True">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                    <Setter Property="Background" Value="#294941" />
+                                    <Setter Property="BorderBrush" Value="#547D72" />
+                                    <Setter Property="Foreground" Value="#D7F7EF" />
+                                    <Setter Property="IsEnabled" Value="False" />
+                                    <Setter Property="ToolTip" Value="Enable this child and its Layer Switcher to go live." />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding DataContext.LiveMode, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                                            <Setter Property="ToolTip" Value="Switch to Live Mode to take this child live." />
+                                        </DataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding CanGoLive}" Value="True" />
+                                                <Condition Binding="{Binding DataContext.LiveMode, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="IsEnabled" Value="True" />
+                                            <Setter Property="ToolTip" Value="Switch to this child now" />
+                                        </MultiDataTrigger>
+                                        <DataTrigger Binding="{Binding IsLiveSwitchChild}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </Grid>
                     <TextBlock Text="{Binding KindLabel}" MaxWidth="94" FontSize="11" Foreground="#A4B0BD"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding KindLabel}" />
                 </StackPanel>

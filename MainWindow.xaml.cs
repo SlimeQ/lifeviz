@@ -20949,7 +20949,7 @@ public partial class MainWindow : Window
                 },
                 Enabled = source.Enabled,
                 SwitchChildren = source.SwitchChildren,
-                IsLiveSwitchChild = _liveSwitcherChildren.Contains(source.Id),
+                SwitcherChildState = _switcherChildren.GetValueOrDefault(source.Id),
                 IndependentFilePlayback = source.IndependentFilePlayback,
                 DisplayName = source.DisplayName,
                 CustomName = source.CustomName,
