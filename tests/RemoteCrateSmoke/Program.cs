@@ -54,6 +54,19 @@ try
     catch (OperationCanceledException) { }
     Check(Directory.GetDirectories(first.Folder).Length == 2 && File.ReadAllText(video) == "updated media",
         "failed and canceled staging leave existing library files unchanged");
+    if (OperatingSystem.IsWindows())
+    {
+        using (var playing = new FileStream(video, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var locked = await RemoteCrateImport.PullAsync(root.FullName, [links[0]], null, default, http);
+            Check(locked.Changed == 0 && locked.Skipped.Count == 1
+                && File.ReadAllText(video) == "updated media", "Windows read lock preserves the old clip");
+        }
+        var unlocked = await RemoteCrateImport.PullAsync(root.FullName, [links[0]], null, default, http);
+        Check(unlocked.Changed == 1 && unlocked.Skipped.Count == 0
+            && File.ReadAllText(video) == "synthetic loop", "retry after closing the clip replaces it in place");
+        Console.WriteLine("Passed: Windows locked clip and retry.");
+    }
     Console.WriteLine("Passed: discovery, stable paths, changed clip refresh, removed clip retention, no-op repeat and failed/canceled staging.");
 }
 finally { root.Delete(recursive: true); }

@@ -1,5 +1,7 @@
 # LifeViz
 
+**Sync Crates to Media Library…** pulls hosted ZIPs into a shared local folder. Re-pull to refresh clips at the same paths across scenes; reopen scenes to pick up the new files. See [Syncing remote crates](wiki/Importing-Remote-Crates.md).
+
 **Audio Source → Stream Audio Relay** lets a Discord application stream of LifeViz carry the music LifeViz is reacting to. Discord only captures audio played by the streamed app itself. With an output device as the Audio Source, LifeViz replays the apps playing there from its own process onto a relay device you don't listen to, such as VB-Audio **CABLE Input**. It skips Discord, so the call isn't echoed, and LifeViz's own audio, which already reaches the stream. You hear nothing extra. Windows 11 / 10 build 20348+. See [Streaming Audio Relay](wiki/Streaming-Audio-Relay.md); validate with `--smoke-test stream-audio-relay`.
 
 **Always on Top** in the main context menu (also available through Scene Editor **App Controls...**) keeps the output above other windows. The toggle works in windowed and fullscreen modes, defaults to off, and is remembered across restarts.
