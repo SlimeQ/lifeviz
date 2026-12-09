@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -85,7 +86,7 @@ internal static class RemoteCrateImport
                 || !url.AbsolutePath.StartsWith(subtree, StringComparison.Ordinal))
                 continue;
             url = new UriBuilder(url) { Fragment = "" }.Uri;
-            if (!seen.Add(url.AbsoluteUri)) continue;
+            if (!seen.Add(ArchiveIdentity(url))) continue;
             result.Add(url);
             if (result.Count > MaxArchives)
                 throw new InvalidDataException("The page links more than 32 ZIPs. Import a smaller page or a ZIP URL directly.");
@@ -93,20 +94,28 @@ internal static class RemoteCrateImport
         return result;
     }
 
-    internal static async Task<string> ImportAsync(string projectFolder, IReadOnlyList<Uri> archives,
+    internal sealed record PullResult(string Folder, int Changed, IReadOnlyList<string> Skipped);
+
+    internal static async Task<PullResult> PullAsync(string libraryFolder, IReadOnlyList<Uri> archives,
         IProgress<string>? progress, CancellationToken ct, HttpClient? client = null)
     {
         if (archives.Count is < 1 or > MaxArchives || archives.Any(u => !IsWebAddress(u) || !IsZip(u)))
             throw new InvalidDataException("Select one or more ZIPs from the crate page.");
+        string[] keys = archives.Select(ArchiveFolderName).ToArray();
+        if (keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != archives.Count)
+            throw new InvalidDataException("Select only one URL for each crate.");
 
-        string project = Path.GetFullPath(projectFolder);
-        if (!Directory.Exists(project)) throw new DirectoryNotFoundException("Choose an existing project folder.");
-        string crates = Directory.CreateDirectory(Path.Combine(project, "Crates")).FullName;
-        if (File.GetAttributes(crates).HasFlag(FileAttributes.ReparsePoint))
-            throw new IOException("The project’s Crates folder cannot be a junction or symbolic link.");
-        string id = Guid.NewGuid().ToString("N");
-        string stage = Directory.CreateDirectory(Path.Combine(crates, ".import-" + id)).FullName;
-        string final = Path.Combine(crates, $"{DateTime.Now:yyyy-MM-dd_HH-mm-ss}-{id[..8]}");
+        ct.ThrowIfCancellationRequested();
+        string library = Path.GetFullPath(libraryFolder);
+        if (!Directory.Exists(library)) throw new DirectoryNotFoundException("Choose an existing media library folder.");
+        RejectReparsePoint(library);
+        string crates = Path.Combine(library, "Crates");
+        RejectReparsePoint(crates);
+        Directory.CreateDirectory(crates);
+        string lockPath = Path.Combine(crates, ".lifeviz-crate-sync.lock");
+        RejectReparsePoint(lockPath);
+        using var syncLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        string stage = Directory.CreateDirectory(Path.Combine(crates, ".pull-" + Guid.NewGuid().ToString("N"))).FullName;
         long remainingExtracted = MaxBatchBytes;
         long remainingCompressed = MaxBatchBytes;
         int remainingEntries = MaxEntries;
@@ -117,9 +126,7 @@ internal static class RemoteCrateImport
             {
                 ct.ThrowIfCancellationRequested();
                 string original = ArchiveDisplayName(archives[i]);
-                string label = string.Concat(Path.GetFileNameWithoutExtension(original).Take(72).Select(c =>
-                    char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '-')).Trim('-');
-                string target = Path.Combine(stage, $"{i + 1:D2}-{(label.Length == 0 ? "crate" : label)}");
+                string target = Path.Combine(stage, keys[i]);
                 string scratch = Path.Combine(stage, "download.tmp");
                 progress?.Report($"Downloading {i + 1} of {archives.Count}: {original}");
                 await using (var stream = new FileStream(scratch, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
@@ -165,8 +172,47 @@ internal static class RemoteCrateImport
 
             if (files == 0) throw new InvalidDataException("No supported media or MilkDrop presets were found.");
             ct.ThrowIfCancellationRequested();
-            Directory.Move(stage, final);
-            return final;
+            // All selected archives are staged before the first publish. Each file replacement
+            // is a same-volume rename; active decoders can hold files open on Windows.
+            progress?.Report("Updating library files…");
+            var updates = new List<(string File, string Local, string Display)>();
+            foreach (string key in keys)
+            {
+                string extracted = Path.Combine(stage, key);
+                if (!Directory.Exists(extracted)) continue;
+                foreach (string file in Directory.EnumerateFiles(extracted, "*", SearchOption.AllDirectories))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    string relative = Path.GetRelativePath(stage, file);
+                    string local = Path.Combine(crates, relative);
+                    VerifyLibraryDestination(crates, relative);
+                    updates.Add((file, local, relative));
+                }
+            }
+
+            ct.ThrowIfCancellationRequested();
+            int changed = 0;
+            var skipped = new List<string>();
+            foreach (var item in updates)
+            {
+                try
+                {
+                    // Check again just before publication. Do not follow a library symlink or junction.
+                    VerifyLibraryDestination(crates, item.Display);
+                    Directory.CreateDirectory(Path.GetDirectoryName(item.Local)!);
+                    if (File.Exists(item.Local))
+                    {
+                        if (FilesMatch(item.File, item.Local)) continue;
+                        File.Replace(item.File, item.Local, destinationBackupFileName: null);
+                    }
+                    else
+                        File.Move(item.File, item.Local);
+                    changed++;
+                }
+                catch (IOException) { skipped.Add(item.Display); }
+                catch (UnauthorizedAccessException) { skipped.Add(item.Display); }
+            }
+            return new PullResult(crates, changed, skipped);
         }
         finally
         {
@@ -174,6 +220,47 @@ internal static class RemoteCrateImport
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+    }
+
+    // Cache-busting or signed query parameters change how a crate is fetched, not its library location.
+    private static string ArchiveIdentity(Uri uri) => uri.GetLeftPart(UriPartial.Path);
+
+    internal static string ArchiveFolderName(Uri uri)
+    {
+        string label = string.Concat(Path.GetFileNameWithoutExtension(ArchiveDisplayName(uri)).Take(72)
+            .Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '-')).Trim('-');
+        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ArchiveIdentity(uri))))[..16].ToLowerInvariant();
+        return $"{(label.Length == 0 ? "crate" : label)}-{hash}";
+    }
+
+    private static void VerifyLibraryDestination(string root, string relative)
+    {
+        string current = root;
+        string[] parts = relative.Split(Path.DirectorySeparatorChar);
+        foreach (string part in parts)
+        {
+            current = Path.Combine(current, part);
+            RejectReparsePoint(current);
+        }
+    }
+
+    private static void RejectReparsePoint(string path)
+    {
+        try
+        {
+            if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+                throw new IOException("A library location is a junction or symbolic link.");
+        }
+        catch (FileNotFoundException) { }
+        catch (DirectoryNotFoundException) { }
+    }
+
+    private static bool FilesMatch(string incoming, string existing)
+    {
+        if (new FileInfo(incoming).Length != new FileInfo(existing).Length) return false;
+        using var first = File.OpenRead(incoming);
+        using var second = new FileStream(existing, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return SHA256.HashData(first).AsSpan().SequenceEqual(SHA256.HashData(second));
     }
 
     internal static string ArchiveDisplayName(Uri address) =>

@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -13,6 +14,34 @@ namespace lifeviz;
 public partial class MainWindow
 {
     private Window? _remoteCrateWindow;
+    private sealed record CrateLibraryPreferences(string Url, string Folder);
+    private static string CrateLibraryPreferencesPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "lifeviz", "crate-library.json");
+
+    private static CrateLibraryPreferences? ReadCrateLibraryPreferences()
+    {
+        try
+        {
+            string path = CrateLibraryPreferencesPath;
+            if (!File.Exists(path)) return null;
+            return JsonSerializer.Deserialize<CrateLibraryPreferences>(File.ReadAllText(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
+    private static bool SaveCrateLibraryPreferences(Uri source, string folder)
+    {
+        try
+        {
+            string path = CrateLibraryPreferencesPath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            // Do not remember query strings: some URLs carry short-lived access tokens.
+            File.WriteAllText(path, JsonSerializer.Serialize(
+                new CrateLibraryPreferences(source.GetLeftPart(UriPartial.Path), folder)));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
 
     private void ImportRemoteCrates_Click(object sender, RoutedEventArgs e)
     {
@@ -24,8 +53,8 @@ public partial class MainWindow
 
         var view = new Window
         {
-            Owner = this, Title = "Import Crates from URL", Width = 660, MinWidth = 480,
-            Height = 405, MinHeight = 320, WindowStartupLocation = WindowStartupLocation.CenterOwner
+            Owner = this, Title = "Sync Crates to Media Library", Width = 660, MinWidth = 480,
+            Height = 440, MinHeight = 320, WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
         var grid = new Grid { Margin = new Thickness(16) };
         for (int i = 0; i < 8; i++) grid.RowDefinitions.Add(new RowDefinition
@@ -39,8 +68,9 @@ public partial class MainWindow
             grid.Children.Add(element);
         }
 
-        var url = new TextBox { Margin = new Thickness(0, 4, 0, 10) };
-        var folder = new TextBox { IsReadOnly = true, Margin = new Thickness(0, 0, 8, 0) };
+        var saved = ReadCrateLibraryPreferences();
+        var url = new TextBox { Text = saved?.Url ?? "", Margin = new Thickness(0, 4, 0, 10) };
+        var folder = new TextBox { Text = saved?.Folder ?? "", IsReadOnly = true, Margin = new Thickness(0, 0, 8, 0) };
         var browse = new Button { Content = "Choose folder…", Padding = new Thickness(8, 2, 8, 2) };
         var folderRow = new DockPanel { Margin = new Thickness(0, 4, 0, 12) };
         DockPanel.SetDock(browse, Dock.Right);
@@ -49,9 +79,9 @@ public partial class MainWindow
         var choices = new StackPanel();
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
         var find = new Button { Content = "Find crates", MinWidth = 95, Margin = new Thickness(0, 0, 8, 0) };
-        var import = new Button { Content = "Download selected", MinWidth = 120, IsEnabled = false,
+        var import = new Button { Content = "Pull selected", MinWidth = 120, IsEnabled = false,
             Margin = new Thickness(0, 0, 8, 0) };
-        var open = new Button { Content = "Open imported folder", MinWidth = 130, IsEnabled = false,
+        var open = new Button { Content = "Open crate library", MinWidth = 130, IsEnabled = false,
             Margin = new Thickness(0, 0, 8, 0) };
         var cancel = new Button { Content = "Close", MinWidth = 70 };
         var buttons = new WrapPanel();
@@ -59,9 +89,9 @@ public partial class MainWindow
 
         Add(new TextBlock { Text = "Crate page or ZIP URL" }, 0);
         Add(url, 1);
-        Add(new TextBlock { Text = "Local project folder" }, 2);
+        Add(new TextBlock { Text = "Shared media library folder" }, 2);
         Add(folderRow, 3);
-        Add(new TextBlock { Text = "Select archives to download. Your current scene won’t change." }, 4);
+        Add(new TextBlock { Text = "Pulling the same crate again updates matching files. It does not delete old clips." }, 4);
         Add(new ScrollViewer { Content = choices, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 5);
         Add(status, 6);
         Add(buttons, 7);
@@ -94,7 +124,7 @@ public partial class MainWindow
 
         browse.Click += (_, _) =>
         {
-            var picker = new OpenFolderDialog { Title = "Choose or create a local LifeViz project folder" };
+            var picker = new OpenFolderDialog { Title = "Choose or create a shared local media library folder" };
             if (picker.ShowDialog(view) == true) folder.Text = picker.FolderName;
             RefreshButtons();
         };
@@ -121,7 +151,7 @@ public partial class MainWindow
                 }
                 status.Text = links.Count == 0
                     ? "No ZIP links found on this page. Try pasting a direct ZIP URL."
-                    : $"Found {links.Count} ZIP archive(s). Choose a local folder and download the ones you want.";
+                    : $"Found {links.Count} ZIP archive(s). Choose a library folder and pull the ones you want.";
             });
         };
         import.Click += async (_, _) =>
@@ -129,12 +159,18 @@ public partial class MainWindow
             string destination = folder.Text;
             Uri[] selected = choices.Children.OfType<CheckBox>()
                 .Where(c => c.IsChecked == true).Select(c => (Uri)c.Tag).ToArray();
+            string address = url.Text;
             await RunAsync(async ct =>
             {
                 status.Text = "Preparing download…";
                 var progress = new Progress<string>(message => { if (active != null) status.Text = message; });
-                imported = await Task.Run(() => RemoteCrateImport.ImportAsync(destination, selected, progress, ct), ct);
-                status.Text = $"Ready offline: {imported}";
+                var result = await Task.Run(() => RemoteCrateImport.PullAsync(destination, selected, progress, ct), ct);
+                imported = result.Folder;
+                bool remembered = SaveCrateLibraryPreferences(RemoteCrateImport.ParseAddress(address), destination);
+                status.Text = result.Skipped.Count == 0
+                    ? $"{result.Changed} file(s) added or updated. Library ready offline."
+                    : $"{result.Changed} updated, {result.Skipped.Count} skipped. Close scenes using those clips and pull again. First skipped: {result.Skipped[0]}";
+                if (!remembered) status.Text += " Couldn’t remember the source and folder.";
             });
         };
         open.Click += (_, _) =>

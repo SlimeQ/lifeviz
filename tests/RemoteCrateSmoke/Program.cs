@@ -7,7 +7,8 @@ static void Check(bool condition, string description)
     if (!condition) throw new Exception(description);
 }
 var root = Directory.CreateTempSubdirectory("lifeviz-crates-");
-using var http = new HttpClient(new Server());
+var server = new Server();
+using var http = new HttpClient(server);
 Uri page = RemoteCrateImport.ParseAddress("http://media-server:8000/show?v=example");
 try
 {
@@ -17,16 +18,29 @@ try
         new[] { "show-dj-loops.zip", "show-milkdrop.zip", "broken.zip" }), "archive discovery and origin/path scoping");
     var direct = await RemoteCrateImport.DiscoverAsync(links[0], default, http);
     Check(direct.SequenceEqual([links[0]]), "direct URL");
-    string installed = await RemoteCrateImport.ImportAsync(root.FullName, [links[0], links[1]], null, default, http);
-    string video = Path.Combine(installed, "01-show-dj-loops", "DJ Set", "loop.webm");
-    Check(File.ReadAllText(video) == "synthetic loop", "local WebM");
-    Check(Directory.EnumerateFiles(installed, "*.milk", SearchOption.AllDirectories).Count() == 1, "local preset");
-    Check(Directory.EnumerateFiles(installed, "*.bin", SearchOption.AllDirectories).Count() == 0, "ignore non-media");
-    string second = await RemoteCrateImport.ImportAsync(root.FullName, [links[0]], null, default, http);
-    Check(second != installed && File.Exists(video), "no overwrite");
+    var first = await RemoteCrateImport.PullAsync(root.FullName, [links[0], links[1]], null, default, http);
+    string stable = Path.Combine(first.Folder, RemoteCrateImport.ArchiveFolderName(links[0]), "DJ Set");
+    string video = Path.Combine(stable, "loop.webm");
+    string retained = Path.Combine(stable, "older.webm");
+    Check(first.Changed == 3 && first.Skipped.Count == 0 && File.ReadAllText(video) == "synthetic loop", "first library pull");
+    Check(Directory.EnumerateFiles(first.Folder, "*.milk", SearchOption.AllDirectories).Count() == 1, "local preset");
+    Check(Directory.EnumerateFiles(first.Folder, "*.bin", SearchOption.AllDirectories).Count() == 0, "ignore non-media");
+    server.Revision = 2;
+    var refreshed = new UriBuilder(links[0]) { Query = "v=2" }.Uri;
+    var second = await RemoteCrateImport.PullAsync(root.FullName, [links[1], refreshed], null, default, http);
+    Check(second.Folder == first.Folder && second.Changed == 2 && second.Skipped.Count == 0,
+        "changed query and archive order do not fork paths; unchanged preset is not replaced");
+    Check(File.ReadAllText(video) == "updated media" && File.ReadAllText(retained) == "legacy clip"
+        && File.Exists(Path.Combine(stable, "new.webm")), "re-pull overwrites matching paths, adds new clips, retains old clips");
+    var repeat = await RemoteCrateImport.PullAsync(root.FullName, [refreshed], null, default, http);
+    Check(repeat.Changed == 0 && repeat.Skipped.Count == 0, "same payload does not rewrite library files");
+    Check(RemoteCrateImport.ArchiveFolderName(refreshed) !=
+        RemoteCrateImport.ArchiveFolderName(new Uri("http://media-server:8000/another/show-dj-loops.zip")),
+        "same archive name at a different path keeps a separate folder");
+    server.Revision = 1;
     try
     {
-        await RemoteCrateImport.ImportAsync(root.FullName, [links[0], links[2]], null, default, http);
+        await RemoteCrateImport.PullAsync(root.FullName, [links[0], links[2]], null, default, http);
         throw new Exception("expected broken ZIP rejection");
     }
     catch (InvalidDataException) { }
@@ -34,18 +48,19 @@ try
     ct.Cancel();
     try
     {
-        await RemoteCrateImport.ImportAsync(root.FullName, [links[0]], null, ct.Token, http);
+        await RemoteCrateImport.PullAsync(root.FullName, [links[0]], null, ct.Token, http);
         throw new Exception("expected cancellation");
     }
     catch (OperationCanceledException) { }
-    Check(Directory.GetFileSystemEntries(Path.Combine(root.FullName, "Crates")).Length == 2,
-        "failed and canceled batches leave no published or staging files");
-    Console.WriteLine("Passed: discovery, direct URL, scoped links, offline extraction, no overwrite, rollback and cancellation.");
+    Check(Directory.GetDirectories(first.Folder).Length == 2 && File.ReadAllText(video) == "updated media",
+        "failed and canceled staging leave existing library files unchanged");
+    Console.WriteLine("Passed: discovery, stable paths, changed clip refresh, removed clip retention, no-op repeat and failed/canceled staging.");
 }
 finally { root.Delete(recursive: true); }
 
 sealed class Server : HttpMessageHandler
 {
+    public int Revision { get; set; } = 1;
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -62,7 +77,9 @@ sealed class Server : HttpMessageHandler
                 <script>const template = '<a href="skipped.zip">'</script>
                 <!-- <a href="old.zip">Old</a> -->
                 """),
-            "/show/show-dj-loops.zip" => new ByteArrayContent(Zip(("DJ Set/loop.webm", "synthetic loop"), ("skip.bin", "other"))),
+            "/show/show-dj-loops.zip" => new ByteArrayContent(Revision == 1
+                ? Zip(("DJ Set/loop.webm", "synthetic loop"), ("DJ Set/older.webm", "legacy clip"), ("skip.bin", "other"))
+                : Zip(("DJ Set/loop.webm", "updated media"), ("DJ Set/new.webm", "new clip"))),
             "/show/show-milkdrop.zip" => new ByteArrayContent(Zip(("presets/a.milk", "synthetic preset"))),
             _ => new StringContent("not a zip")
         };
