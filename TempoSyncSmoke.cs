@@ -77,6 +77,7 @@ internal static class TempoSyncSmoke
                 $"cache holds exactly one 48-frame 32x18 loop ({FileCaptureService.LoopFrameCache.UsedBytes} bytes, expected {expectedBytes})");
             FileCaptureService.LoopFrameCache.SetBudgetBytes(expectedBytes - 1);
             Expect(FileCaptureService.LoopFrameCache.UsedBytes == 0, "shrinking the budget evicts loops that no longer fit");
+            CheckCachePrefetchAdmission(Expect);
 
             FileCaptureService.LoopFrameCache.SetBudgetBytes(0);
             Expect(RunLiveFollow(loop24, clock, 48, bpm: 150, out string live), $"live streaming follows a faster clock: {live}");
@@ -105,6 +106,45 @@ internal static class TempoSyncSmoke
 
         Logger.Info("Tempo sync smoke passed.");
         return 0;
+    }
+
+    private static void CheckCachePrefetchAdmission(Action<bool, string> expect)
+    {
+        const long bytes = 32 * 18 * 4;
+        const string args = "-hide_banner -loglevel error -f lavfi -i color=s=32x18 -frames:v 1 -threads 1 -pix_fmt bgra -f rawvideo pipe:1";
+        var older = new FileCaptureService.LoopFrameKey("prefetch-test-older", 32, 18, default, true);
+        var newer = older with { Path = "prefetch-test-newer" };
+        var overflow = older with { Path = "prefetch-test-overflow" };
+
+        bool WaitForEntries(int count) => SpinWait.SpinUntil(
+            () => FileCaptureService.LoopFrameCache.CompleteEntryCount == count, TimeSpan.FromSeconds(10));
+
+        FileCaptureService.LoopFrameCache.Clear();
+        FileCaptureService.LoopFrameCache.SetBudgetBytes(2 * bytes);
+        try
+        {
+            var first = FileCaptureService.LoopFrameCache.Acquire(older, 1, args);
+            expect(first != null && WaitForEntries(1), "a demanded loop fills the cache");
+            FileCaptureService.LoopFrameCache.Prefetch(newer, 1, args);
+            expect(WaitForEntries(2), "prewarm still fills spare cache space");
+            var second = FileCaptureService.LoopFrameCache.Acquire(newer, 1, args);
+            FileCaptureService.LoopFrameCache.Prefetch(overflow, 1, args);
+            expect(first != null && ReferenceEquals(first, FileCaptureService.LoopFrameCache.Acquire(older, 1, args)),
+                "overflow prewarm does not displace a ready loop");
+
+            // Restore foreground order, then verify prefetch of the older loop
+            // does not change the victim when a real playback miss needs room.
+            FileCaptureService.LoopFrameCache.Acquire(newer, 1, args);
+            FileCaptureService.LoopFrameCache.Prefetch(older, 1, args);
+            var third = FileCaptureService.LoopFrameCache.Acquire(overflow, 1, args);
+            expect(third != null && WaitForEntries(2), "a real playback miss still evicts and fills");
+            expect(second != null && ReferenceEquals(second, FileCaptureService.LoopFrameCache.Acquire(newer, 1, args)),
+                "prewarm hits do not change foreground LRU order");
+        }
+        finally
+        {
+            FileCaptureService.LoopFrameCache.Clear();
+        }
     }
 
     private static bool RunOfflineSequence(string path, FakeClock clock, int frameCount, int width, int height, out string summary)
