@@ -6,12 +6,25 @@ using System.Text.Json;
 
 namespace lifeviz;
 
-internal sealed class AutoClipCrateLibrary(string settingsPath)
+internal sealed record CratePlaylistEdits(string[] Order, string[] Omitted)
+{
+    internal CratePlaylistEdits Copy() => new((Order ?? []).ToArray(), (Omitted ?? []).ToArray());
+}
+
+internal sealed class CratePlaylistEntry(string path, string relativePath, bool enabled)
+{
+    public string Path { get; } = path;
+    public string RelativePath { get; } = relativePath;
+    public bool Enabled { get; set; } = enabled;
+}
+
+internal sealed class SyncedCrateLibrary(string settingsPath)
 {
     internal sealed record Options(bool Follow, string[] Omitted);
     internal sealed record SyncedCrate(string Folder, string Label);
     private static readonly StringComparer PathComparer = StringComparer.OrdinalIgnoreCase;
     private readonly Dictionary<string, string[]> _clips = new(PathComparer);
+    private readonly Dictionary<string, string[]> _presets = new(PathComparer);
     private Dictionary<string, Options>? _options;
 
     internal Options GetOptions(string folder) =>
@@ -59,11 +72,18 @@ internal sealed class AutoClipCrateLibrary(string settingsPath)
         return new Dictionary<string, Options>(PathComparer);
     }
 
-    internal void Invalidate(string folder) => _clips.Remove(folder);
-
-    internal IReadOnlyList<string> GetClips(string folder)
+    internal void Invalidate(string folder)
     {
-        if (_clips.TryGetValue(folder, out var cached)) return cached;
+        _clips.Remove(folder);
+        _presets.Remove(folder);
+    }
+
+    internal IReadOnlyList<string> GetClips(string folder) => GetFiles(folder, presets: false);
+
+    private IReadOnlyList<string> GetFiles(string folder, bool presets)
+    {
+        var cache = presets ? _presets : _clips;
+        if (cache.TryGetValue(folder, out var cached)) return cached;
 
         try
         {
@@ -78,15 +98,15 @@ internal sealed class AutoClipCrateLibrary(string settingsPath)
                 AttributesToSkip = FileAttributes.ReparsePoint
             };
             string[] found = Directory.EnumerateFiles(folder, "*", enumeration)
-                .Where(FileCaptureService.IsVideoPath)
+                .Where(path => presets ? path.EndsWith(".milk", StringComparison.OrdinalIgnoreCase) : FileCaptureService.IsVideoPath(path))
                 .OrderBy(path => path, PathComparer)
                 .ToArray();
-            _clips[folder] = found;
+            cache[folder] = found;
             return found;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Logger.Warn($"Could not list AutoClip crate clips in '{folder}': {ex.Message}");
+            Logger.Warn($"Could not list crate media in '{folder}': {ex.Message}");
             return [];
         }
     }
@@ -126,15 +146,34 @@ internal sealed class AutoClipCrateLibrary(string settingsPath)
             PathComparer.Equals(Path.GetFileName(Path.GetDirectoryName(folder)), "Crates");
     }
 
-    internal IReadOnlyList<string> ResolveCrate(string folder, IReadOnlyList<string> previous)
+    internal IReadOnlyList<CratePlaylistEntry> GetPlaylist(string folder, bool presets,
+        CratePlaylistEdits? edits, IReadOnlyList<string> previous)
     {
         if (!IsSyncedCrateFolder(folder)) return [];
 
-        var omitted = (GetOptions(folder).Omitted ?? []).ToHashSet(PathComparer);
-        var clips = GetClips(folder).Where(path => !omitted.Contains(Path.GetRelativePath(folder, path))).ToArray();
-        var available = clips.ToHashSet(PathComparer);
-        return previous.Where(available.Contains).Concat(clips).Distinct(PathComparer).ToArray();
+        var sharedOmissions = presets ? new HashSet<string>(PathComparer)
+            : (GetOptions(folder).Omitted ?? []).ToHashSet(PathComparer);
+        var localOmissions = (edits?.Omitted ?? []).ToHashSet(PathComparer);
+        var available = new Dictionary<string, string>(PathComparer);
+        foreach (string path in GetFiles(folder, presets))
+        {
+            string relative = Path.GetRelativePath(folder, path);
+            if (!sharedOmissions.Contains(relative)) available.TryAdd(relative, path);
+        }
+
+        var result = new List<CratePlaylistEntry>(available.Count);
+        var order = (edits?.Order ?? []).Concat(previous.Select(path => Path.GetRelativePath(folder, path)))
+            .Concat(available.Keys).Distinct(PathComparer);
+        foreach (string relative in order)
+            if (available.TryGetValue(relative, out string? path))
+                result.Add(new CratePlaylistEntry(path, Path.GetRelativePath(folder, path), !localOmissions.Contains(relative)));
+
+        return result;
     }
+
+    internal IReadOnlyList<string> ResolveCrate(string folder, IReadOnlyList<string> previous,
+        CratePlaylistEdits? edits = null, bool presets = false) =>
+        GetPlaylist(folder, presets, edits, previous).Where(entry => entry.Enabled).Select(entry => entry.Path).ToArray();
 
     internal IReadOnlyList<string> Resolve(
         IReadOnlyList<string> authored, IReadOnlyList<string> previous)

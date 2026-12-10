@@ -302,9 +302,11 @@ Scene-stack Sim Groups use the two-stage group contract above independently of t
 
 ## Layer Animations
 
+A linked MilkDrop crate resolves its checked `.milk` files to the layer’s scheduler. Re-pulls refresh the effective order and retry an affected preset when its file changes. The layer keeps its playback mode and timing settings.
+
 ### AutoClip scheduling
 
-- A directly linked crate supplies the AutoClip session with its eligible local videos. The scene saves the crate folder and retains its manual playlist for switching back. Re-pulling refreshes the session’s file list in place while keeping the active clip clock.
+- A directly linked crate supplies the AutoClip session with its eligible local videos. The scene saves the crate folder and the layer’s checked state and order while retaining its manual playlist for switching back. Re-pulling refreshes the session’s file list in place while keeping the active clip clock.
 
 - An AutoClip owns an isolated `VideoSession` instead of borrowing the path-keyed ordinary file session, so choosing a random timeline point cannot seek another layer using the same file. Probe results are requested only for selected files and then reused process-wide. Live selection enters a nonblocking preparing state until the task completes; deterministic offline rendering waits on the same bounded task. Retired decoders are disposed through one shared background media-disposal queue, and shutdown drains that queue before final process cleanup.
 - Clip and delay ranges are normalized on input. Each cycle selects a random source and clip duration first, clamps that duration to the source's usable length, then selects a random media offset only from positions where the complete visible clip fits. The ordinary endpoint guard reserves up to `250 ms` (or 2% for short media) to absorb duration-probe and decoder endpoint imprecision. A non-looping zero-delay live selection separately reserves up to one second of real trailing source media, capped at 20% of source duration; this changes the eligible start window rather than forcing a rewind or enabling looping. A positive delay publishes no source frame and explicitly clears that source's `LastFrame`, so blend/key/animation processing sees the layer as absent instead of as a black rectangle or frozen clip. A nonzero fade leaves the completed outgoing phase transparent during replacement preparation.

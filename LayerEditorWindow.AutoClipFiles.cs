@@ -111,7 +111,25 @@ public partial class LayerEditorWindow
         if (AutoClipFileList.DataContext is not LayerEditorSource { IsAutoClip: true } source) return;
         var selected = GetSelectedAutoClipFiles();
         if (selected.Count == 0) return;
-        var ordered = source.AutoClipVideoOverrides.ToList();
+        var ordered = GetPlaylistOrder(source.AutoClipVideoOverrides, selected, direction);
+        if (ordered.SequenceEqual(source.AutoClipVideoOverrides)) return;
+
+        _updatingAutoClipSelection = true;
+        try
+        {
+            for (int i = 0; i < ordered.Count; i++)
+                if (!ReferenceEquals(source.AutoClipVideoOverrides[i], ordered[i]))
+                    source.AutoClipVideoOverrides.Move(source.AutoClipVideoOverrides.IndexOf(ordered[i]), i);
+            RestoreAutoClipSelection(ordered.Where(selected.Contains));
+        }
+        finally { _updatingAutoClipSelection = false; }
+        CommitAutoClipFileList(source);
+        AutoClipFileList.ScrollIntoView(direction < 0 ? ordered.First(selected.Contains) : ordered.Last(selected.Contains));
+    }
+
+    private static List<T> GetPlaylistOrder<T>(IEnumerable<T> items, HashSet<T> selected, int direction)
+    {
+        var ordered = items.ToList();
         if (Math.Abs(direction) == 2)
         {
             ordered = direction < 0
@@ -130,19 +148,7 @@ public partial class LayerEditorWindow
                 if (selected.Contains(ordered[i]) && !selected.Contains(ordered[i + 1]))
                     (ordered[i + 1], ordered[i]) = (ordered[i], ordered[i + 1]);
         }
-        if (ordered.SequenceEqual(source.AutoClipVideoOverrides)) return;
-
-        _updatingAutoClipSelection = true;
-        try
-        {
-            for (int i = 0; i < ordered.Count; i++)
-                if (!ReferenceEquals(source.AutoClipVideoOverrides[i], ordered[i]))
-                    source.AutoClipVideoOverrides.Move(source.AutoClipVideoOverrides.IndexOf(ordered[i]), i);
-            RestoreAutoClipSelection(ordered.Where(selected.Contains));
-        }
-        finally { _updatingAutoClipSelection = false; }
-        CommitAutoClipFileList(source);
-        AutoClipFileList.ScrollIntoView(direction < 0 ? ordered.First(selected.Contains) : ordered.Last(selected.Contains));
+        return ordered;
     }
 
     private void RemoveSelectedAutoClipFiles()

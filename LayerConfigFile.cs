@@ -206,6 +206,7 @@ internal sealed class LayerConfigFile
             AutoClipFadeSeconds = source.AutoClipFadeSeconds,
             AutoClipLoopSelectedFile = source.AutoClipLoopSelectedFile,
             AutoClipCrateFolder = source.AutoClipCrateFolder,
+            AutoClipCrateEdits = source.AutoClipCrateEdits?.Copy(),
             TempoSyncEnabled = source.TempoSyncEnabled,
             TempoLoopBpm = source.TempoLoopBpm,
             AutoClipVideoOverrides = source.AutoClipVideoOverrides.Select(item => new LayerConfigAutoClipVideoOverride
@@ -379,6 +380,7 @@ internal sealed class LayerConfigFile
             AutoClipFadeSeconds = Math.Clamp(config.AutoClipFadeSeconds, 0, 10),
             AutoClipLoopSelectedFile = config.AutoClipLoopSelectedFile,
             AutoClipCrateFolder = config.AutoClipCrateFolder,
+            AutoClipCrateEdits = config.AutoClipCrateEdits?.Copy(),
             SupportsTempoSync = kind == LayerEditorSourceKind.AutoClip ||
                                 (kind == LayerEditorSourceKind.File && FileCaptureService.SupportsTempoSyncPath(config.FilePath ?? string.Empty)),
             TempoSyncEnabled = config.TempoSyncEnabled,
@@ -777,6 +779,7 @@ internal sealed class LayerConfigSource
     public double AutoClipFadeSeconds { get; set; }
     public bool AutoClipLoopSelectedFile { get; set; }
     public string? AutoClipCrateFolder { get; set; }
+    public CratePlaylistEdits? AutoClipCrateEdits { get; set; }
     public bool TempoSyncEnabled { get; set; }
     public double TempoLoopBpm { get; set; }
     public List<LayerConfigAutoClipVideoOverride> AutoClipVideoOverrides { get; set; } = new();

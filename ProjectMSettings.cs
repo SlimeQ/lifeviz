@@ -12,6 +12,8 @@ namespace lifeviz;
 internal sealed class ProjectMSettings
 {
     public List<string> Presets { get; set; } = new();
+    public string? CrateFolder { get; set; }
+    public CratePlaylistEdits? CrateEdits { get; set; }
     public string Order { get; set; } = "Shuffle";
     public string Advance { get; set; } = "Timed";
     public double DurationSeconds { get; set; } = 30;
@@ -23,6 +25,8 @@ internal sealed class ProjectMSettings
     public ProjectMSettings Clone() => new()
     {
         Presets = (Presets ?? new()).Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+        CrateFolder = string.IsNullOrWhiteSpace(CrateFolder) ? null : CrateFolder,
+        CrateEdits = CrateEdits?.Copy(),
         Order = Order == "Ordered" ? "Ordered" : "Shuffle",
         Advance = Advance is "Hold" or "Beats" or "TimedOnBeat" ? Advance : "Timed",
         DurationSeconds = Clamp(DurationSeconds, 0.1, 86400, 30),

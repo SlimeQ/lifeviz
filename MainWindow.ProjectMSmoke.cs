@@ -79,6 +79,30 @@ public partial class MainWindow
             source.ProjectMPlayback.Configure(settings); source.ProjectMPlayback.Reset();
             CaptureSourceList(_sources, 4);
             Check(source.ProjectMPlayback.Status.StartsWith("Playing:"), "Preset retry failed to recover.");
+            string crateRoot = Path.Combine(Path.GetTempPath(), $"lifeviz-milkdrop-crate-{Guid.NewGuid():N}");
+            string crate = Directory.CreateDirectory(Path.Combine(crateRoot, "Crates", "DJ-Presets-0123456789abcdef")).FullName;
+            string cratePreset = Path.Combine(crate, "Synced preset.milk");
+            try
+            {
+                File.Copy(ProjectMLibrary.Resolve(settings.Presets[0]), cratePreset);
+                var crateSettings = settings.Clone();
+                crateSettings.CrateFolder = crate;
+                ApplyProjectMSettings(source, crateSettings);
+                source.ProjectMPlayback.Reset();
+                CaptureSourceList(_sources, 4.1);
+                Check(source.LastFrame != null && source.ProjectMPlayback.Status.Contains("Synced preset.milk"),
+                    "The renderer did not load the preset from the linked crate.");
+            }
+            finally
+            {
+                ApplyProjectMSettings(source, settings);
+                source.ProjectMPlayback.Reset();
+                AutoClipCrates.Invalidate(crate);
+                File.Delete(cratePreset);
+                Directory.Delete(crate);
+                Directory.Delete(Path.Combine(crateRoot, "Crates"));
+                Directory.Delete(crateRoot);
+            }
             _isOfflineRendering = false;
             RunLiveProjectMNonBlockingSmoke(source, settings);
             source.ProjectMPlayback.Configure(new ProjectMSettings { Presets = new() { "missing-smoke-preset.milk" } });

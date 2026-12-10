@@ -35,7 +35,7 @@ public partial class LayerEditorWindow
                 if (choice == MessageBoxResult.Cancel) return;
                 omitLiveInputs = choice == MessageBoxResult.Yes;
             }
-            plan = ScenePackage.CreatePlan(scene, omitLiveInputs, _owner.GetSyncedAutoClipFiles);
+            plan = ScenePackage.CreatePlan(scene, omitLiveInputs, _owner.GetSyncedAutoClipFiles, _owner.GetSyncedCratePresets);
         }
         catch (Exception ex)
         {

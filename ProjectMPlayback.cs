@@ -79,6 +79,16 @@ internal sealed class ProjectMPlayback : IDisposable
 
     public void Pause(double sceneTime) => _lastSceneTime = sceneTime;
 
+    internal void RefreshCratePresets(IReadOnlySet<string> changed)
+    {
+        _failedPresets.RemoveWhere(changed.Contains);
+        if ((_loaded != null && changed.Contains(_loaded)) ||
+            (_requested != null && changed.Contains(_requested)) ||
+            (_prerolling != null && changed.Contains(_prerolling)) ||
+            (_inPlaceRequested != null && changed.Contains(_inPlaceRequested)))
+            Reset();
+    }
+
     public byte[]? Render(int width, int height, double sceneTime, bool offline, AudioBeatDetector audio)
     {
         if (_offline != offline || (_lastSceneTime.HasValue && sceneTime < _lastSceneTime))

@@ -15,8 +15,8 @@ namespace lifeviz;
 public partial class MainWindow
 {
     private Window? _remoteCrateWindow;
-    private AutoClipCrateLibrary? _autoClipCrates;
-    private AutoClipCrateLibrary AutoClipCrates => _autoClipCrates ??= new AutoClipCrateLibrary(
+    private SyncedCrateLibrary? _autoClipCrates;
+    private SyncedCrateLibrary AutoClipCrates => _autoClipCrates ??= new SyncedCrateLibrary(
         Path.Combine(Path.GetDirectoryName(CrateLibraryPreferencesPath)!, "crate-autoclip.json"));
 
     private int UpdateAutoClipCrateFiles(CaptureSource source, bool resetSequence = false)
@@ -24,7 +24,7 @@ public partial class MainWindow
         var session = source.AutoClip!;
         var previous = session.Paths;
         var paths = source.AutoClipCrateFolder is { } folder
-            ? AutoClipCrates.ResolveCrate(folder, resetSequence ? [] : previous)
+            ? AutoClipCrates.ResolveCrate(folder, resetSequence ? [] : previous, source.AutoClipCrateEdits)
             : AutoClipCrates.Resolve(source.FilePaths, previous);
         session.UpdateSettings(paths, source.AutoClipMinClipSeconds, source.AutoClipMaxClipSeconds,
             source.AutoClipMinDelaySeconds, source.AutoClipMaxDelaySeconds);
@@ -41,7 +41,7 @@ public partial class MainWindow
         return paths.Count(path => !alreadyAvailable.Contains(path));
     }
 
-    private int RefreshAutoClipCrates(IEnumerable<string> folders)
+    private int RefreshSyncedCrates(IEnumerable<string> folders)
     {
         foreach (string folder in folders) AutoClipCrates.Invalidate(folder);
         if (_isShuttingDown) return 0;
@@ -50,26 +50,52 @@ public partial class MainWindow
         foreach (var source in EnumerateSources(_sources))
         {
             if (source.AutoClip != null) added += UpdateAutoClipCrateFiles(source);
+            if (source.Type == CaptureSource.SourceType.ProjectM && source.ProjectM.CrateFolder != null)
+            {
+                var previous = source.ProjectMCratePresets.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                ConfigureProjectM(source);
+                added += source.ProjectMCratePresets.Count(path => !previous.Contains(path));
+            }
         }
+        _layerEditorWindow?.RefreshSelectedCratePlaylist();
         return added;
     }
 
-    internal IReadOnlyList<AutoClipCrateLibrary.SyncedCrate> ListSyncedAutoClipCrates() =>
-        AutoClipCrateLibrary.ListSyncedCrates(ReadCrateLibraryPreferences()?.Folder);
+    internal IReadOnlyList<SyncedCrateLibrary.SyncedCrate> ListSyncedCrates() =>
+        SyncedCrateLibrary.ListSyncedCrates(ReadCrateLibraryPreferences()?.Folder);
 
-    internal IReadOnlyList<string> GetSyncedAutoClipFiles(string folder) => AutoClipCrates.ResolveCrate(folder, []);
+    internal IReadOnlyList<string> GetSyncedAutoClipFiles(string folder, CratePlaylistEdits? edits) =>
+        AutoClipCrates.ResolveCrate(folder, [], edits);
 
-    internal void SetAutoClipCrateFromEditor(Guid sourceId, string? folder)
+    internal IReadOnlyList<string> GetSyncedCratePresets(string folder, CratePlaylistEdits? edits) =>
+        AutoClipCrates.ResolveCrate(folder, [], edits, presets: true);
+
+    internal IReadOnlyList<CratePlaylistEntry> GetCratePlaylist(LayerEditorSource model)
+    {
+        if (model.CrateFolder is not { } folder) return [];
+
+        var live = FindSourceById(model.Id);
+        bool presets = model.IsProjectM;
+        string? liveFolder = presets ? live?.ProjectM.CrateFolder : live?.AutoClipCrateFolder;
+        IReadOnlyList<string> previous = [];
+        if (live != null && string.Equals(folder, liveFolder, StringComparison.OrdinalIgnoreCase))
+            previous = presets ? live.ProjectMCratePresets : live.AutoClip?.Paths ?? [];
+
+        return AutoClipCrates.GetPlaylist(folder, presets,
+            presets ? model.ProjectM.CrateEdits : model.AutoClipCrateEdits, previous);
+    }
+
+    internal void SetAutoClipCrateFromEditor(Guid sourceId, string? folder, CratePlaylistEdits? edits = null)
     {
         RunWithoutLayerEditorRefresh(() =>
         {
-            if (FindSourceById(sourceId) is not { AutoClip: not null } source ||
-                string.Equals(source.AutoClipCrateFolder, folder, StringComparison.OrdinalIgnoreCase))
-                return;
+            if (FindSourceById(sourceId) is not { AutoClip: not null } source) return;
 
+            bool changedCrate = !string.Equals(source.AutoClipCrateFolder, folder, StringComparison.OrdinalIgnoreCase);
             source.AutoClipCrateFolder = folder;
-            if (folder != null) AutoClipCrates.Invalidate(folder);
-            UpdateAutoClipCrateFiles(source, resetSequence: true);
+            source.AutoClipCrateEdits = edits?.Copy();
+            if (changedCrate && folder != null) AutoClipCrates.Invalidate(folder);
+            UpdateAutoClipCrateFiles(source, resetSequence: changedCrate);
             ApplySourceVideoAudioState(source);
             UpdatePrimaryAspectIfNeeded();
             RenderFrame();
@@ -131,9 +157,9 @@ public partial class MainWindow
         {
             try
             {
-                library.SaveOptions(folder, new AutoClipCrateLibrary.Options(
+                library.SaveOptions(folder, new SyncedCrateLibrary.Options(
                     follow.IsChecked == true, clipList.SelectedItems.Cast<string>().ToArray()));
-                RefreshAutoClipCrates([folder]);
+                RefreshSyncedCrates([folder]);
                 options.DialogResult = true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -155,6 +181,8 @@ public partial class MainWindow
         }
 
         var reload = new List<Action>();
+        var changedPresets = paths.Where(path => path.EndsWith(".milk", StringComparison.OrdinalIgnoreCase))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         try
         {
             foreach (var source in EnumerateSources(_sources))
@@ -183,6 +211,9 @@ public partial class MainWindow
                     _fileCapture.Remove(path, source.FileSessionOwner);
                     continue;
                 }
+
+                if (changedPresets.Count > 0 && source.ProjectMPlayback is { } milkDrop)
+                    reload.Add(() => milkDrop.RefreshCratePresets(changedPresets));
 
                 var reopen = source.VideoSequence?.ReleaseCrateMedia(paths)
                     ?? source.AutoClip?.ReleaseCrateMedia(paths);
@@ -382,13 +413,13 @@ public partial class MainWindow
                     refreshMedia: (paths, retryLocked) => Dispatcher.InvokeAsync(
                         () => RefreshCrateMedia(paths, retryLocked)).Task), ct);
                 imported = result.Folder;
-                int autoClipAdded = RefreshAutoClipCrates(selected.Select(archive =>
+                int playlistAdded = RefreshSyncedCrates(selected.Select(archive =>
                     Path.Combine(result.Folder, RemoteCrateImport.ArchiveFolderName(archive))));
                 bool remembered = SaveCrateLibraryPreferences(RemoteCrateImport.ParseAddress(address), destination);
                 status.Text = result.Skipped.Count == 0
                     ? $"{result.Changed} file(s) added or updated. Library ready offline."
                     : $"{result.Changed} updated, {result.Skipped.Count} skipped. If another app has a skipped file open, close it and pull again. First skipped: {result.Skipped[0]}";
-                if (autoClipAdded > 0) status.Text += $" Added {autoClipAdded} clip(s) to AutoClip.";
+                if (playlistAdded > 0) status.Text += $" Added {playlistAdded} playlist item(s).";
                 if (!remembered) status.Text += " Couldn’t remember the source and folder.";
             });
         };

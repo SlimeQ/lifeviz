@@ -53,7 +53,8 @@ internal static class ScenePackage
     // Copies the scene (the original is not modified) with local media paths
     // replaced by package entry names, and lists what will be bundled.
     internal static Plan CreatePlan(LayerConfigFile scene, bool omitLiveInputs = false,
-        Func<string, IReadOnlyList<string>>? resolveAutoClipCrate = null)
+        Func<string, CratePlaylistEdits?, IReadOnlyList<string>>? resolveAutoClipCrate = null,
+        Func<string, CratePlaylistEdits?, IReadOnlyList<string>>? resolveMilkDropCrate = null)
     {
         var copy = LayerConfigFile.Parse(JsonSerializer.Serialize(scene));
         if (omitLiveInputs) copy.Sources = WithoutLiveInputs(copy.Sources);
@@ -98,11 +99,21 @@ internal static class ScenePackage
             {
                 // A portable package carries the current eligible clips as an ordinary playlist.
                 source.AutoClipCrateFolder = null;
-                source.FilePaths = (resolveAutoClipCrate?.Invoke(folder) ?? []).ToList();
+                source.FilePaths = (resolveAutoClipCrate?.Invoke(folder, source.AutoClipCrateEdits) ?? []).ToList();
+                source.AutoClipCrateEdits = null;
                 var paths = source.FilePaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
                 source.AutoClipVideoOverrides.RemoveAll(item => item.FilePath == null || !paths.Contains(item.FilePath));
                 if (paths.Count == 0)
-                    plan.NotIncluded.Add($"No clips available for AutoClip crate \"{AutoClipCrateLibrary.GetCrateLabel(folder)}\"");
+                    plan.NotIncluded.Add($"No clips available for AutoClip crate \"{SyncedCrateLibrary.GetCrateLabel(folder)}\"");
+            }
+            if (source.Type == nameof(LayerEditorSourceKind.ProjectM) &&
+                source.ProjectM.CrateFolder is { Length: > 0 } presetFolder)
+            {
+                source.ProjectM.Presets = (resolveMilkDropCrate?.Invoke(presetFolder, source.ProjectM.CrateEdits) ?? []).ToList();
+                source.ProjectM.CrateFolder = null;
+                source.ProjectM.CrateEdits = null;
+                if (source.ProjectM.Presets.Count == 0)
+                    plan.NotIncluded.Add($"No presets available for MilkDrop crate \"{SyncedCrateLibrary.GetCrateLabel(presetFolder)}\"");
             }
             if (source.FilePath?.StartsWith("youtube:", StringComparison.OrdinalIgnoreCase) == true)
                 plan.NotIncluded.Add($"YouTube link \"{label}\" (streams online; not bundled)");

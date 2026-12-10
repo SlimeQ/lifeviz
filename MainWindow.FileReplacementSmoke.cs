@@ -316,24 +316,24 @@ public partial class MainWindow
             var previousLibrary = _autoClipCrates;
             try
             {
-                _autoClipCrates = new AutoClipCrateLibrary(settings);
-                Require(RefreshAutoClipCrates([folder]) == 0 && following.Paths.SequenceEqual([seed]),
+                _autoClipCrates = new SyncedCrateLibrary(settings);
+                Require(RefreshSyncedCrates([folder]) == 0 && following.Paths.SequenceEqual([seed]),
                     "A crate was followed without opt-in.");
 
                 CheckClip("crate seed", () => following.CaptureFrame(64, 64, FitMode.Stretch, false), blue: true);
                 string relative = Path.GetRelativePath(folder, omitted);
                 _autoClipCrates.SaveOptions(folder, new(true, [relative]));
-                Require(RefreshAutoClipCrates([folder]) == 1 && following.Paths.SequenceEqual([seed, firstExtra]),
+                Require(RefreshSyncedCrates([folder]) == 1 && following.Paths.SequenceEqual([seed, firstExtra]),
                     "Opt-in failed to add eligible existing clips or included an omitted file.");
 
                 File.Copy(fixture, newClip);
-                Require(RefreshAutoClipCrates([folder]) == 1 && following.Paths.SequenceEqual([seed, firstExtra, newClip]) &&
+                Require(RefreshSyncedCrates([folder]) == 1 && following.Paths.SequenceEqual([seed, firstExtra, newClip]) &&
                     following.CurrentPath == seed && other.Paths.SequenceEqual([unrelated]),
                     "Re-pull disturbed existing playback or failed to append the new video.");
-                Require(RefreshAutoClipCrates([folder]) == 0 && linked.FilePaths.SequenceEqual([seed]),
+                Require(RefreshSyncedCrates([folder]) == 0 && linked.FilePaths.SequenceEqual([seed]),
                     "A repeat pull duplicated a clip or rewrote the authored source.");
 
-                _autoClipCrates = new AutoClipCrateLibrary(settings);
+                _autoClipCrates = new SyncedCrateLibrary(settings);
                 var models = BuildLayerEditorSources([linked], null);
                 var reloaded = BuildSourcesFromEditor(models, new Dictionary<Guid, CaptureSource>(),
                     new HashSet<Guid>(), [], []).Single();
@@ -345,26 +345,41 @@ public partial class MainWindow
                 finally { reloaded.DisposeAutoClip(); }
 
                 _autoClipCrates.SaveOptions(folder, new(true, [relative, Path.GetFileName(seed)]));
-                Require(RefreshAutoClipCrates([folder]) == 0 && following.Paths.SequenceEqual([firstExtra, newClip]) &&
+                Require(RefreshSyncedCrates([folder]) == 0 && following.Paths.SequenceEqual([firstExtra, newClip]) &&
                     linked.FilePaths.SequenceEqual([seed]), "Omitting the authored seed stopped crate following.");
                 _autoClipCrates.SaveOptions(folder, new(true, []));
-                Require(RefreshAutoClipCrates([folder]) == 2 && following.Paths.Contains(omitted),
+                Require(RefreshSyncedCrates([folder]) == 2 && following.Paths.Contains(omitted),
                     "Clearing an omission did not restore the video.");
                 _autoClipCrates.SaveOptions(folder, new(false, [relative]));
-                Require(RefreshAutoClipCrates([folder]) == 0 && following.Paths.SequenceEqual([seed]),
+                Require(RefreshSyncedCrates([folder]) == 0 && following.Paths.SequenceEqual([seed]),
                     "Turning crate following off did not restore the authored list.");
 
                 string startEmpty = Path.Combine(directory, "Crates",
                     RemoteCrateImport.ArchiveFolderName(new Uri("https://example.com/Empty-set.zip")));
                 Directory.CreateDirectory(startEmpty);
                 Directory.CreateDirectory(Path.Combine(directory, "Crates", ".pull-in-progress"));
-                var available = AutoClipCrateLibrary.ListSyncedCrates(directory);
+                var available = SyncedCrateLibrary.ListSyncedCrates(directory);
                 Require(available.Select(crate => crate.Label).SequenceEqual(["DJ-set", "Empty-set"]),
                     "The local crate picker omitted synced crates or included a staging folder.");
 
                 SetAutoClipCrateFromEditor(unlinked.Id, folder);
                 Require(other.Paths.SequenceEqual([seed, newClip, firstExtra]) && unlinked.FilePaths.SequenceEqual([unrelated]),
                     "A direct crate choice needed a seed, ignored omissions, or replaced saved manual files.");
+                string seedName = Path.GetRelativePath(folder, seed);
+                string extraName = Path.GetRelativePath(folder, firstExtra);
+                string newName = Path.GetRelativePath(folder, newClip);
+                var edits = new CratePlaylistEdits([extraName, seedName, newName], [newName]);
+                SetAutoClipCrateFromEditor(unlinked.Id, folder, edits);
+                var crateRows = GetCratePlaylist(BuildLayerEditorSources([unlinked], null).Single());
+                Require(other.Paths.SequenceEqual([firstExtra, seed]) &&
+                    crateRows.Select(item => item.Enabled).SequenceEqual([true, true, false]),
+                    "The authored crate order and toggle state did not match playback.");
+
+                string late = Path.Combine(folder, "0-new-earlier-name.mp4");
+                File.Copy(fixture, late);
+                Require(RefreshSyncedCrates([folder]) == 1 && other.Paths.SequenceEqual([firstExtra, seed, late]) &&
+                    following.Paths.SequenceEqual([seed]), "A re-pull changed edited order, re-enabled an omitted clip, or affected another layer.");
+
                 var project = LayerConfigFile.FromEditorSources(BuildLayerEditorSources([unlinked], null), [], GetProjectSettingsForEditor());
                 var fromJson = LayerConfigFile.Parse(JsonSerializer.Serialize(project)).ToEditorSources();
                 var restored = BuildSourcesFromEditor(fromJson, new Dictionary<Guid, CaptureSource>(), new HashSet<Guid>(), [], [])
@@ -390,11 +405,56 @@ public partial class MainWindow
                     foreach (var layer in autosaved) layer.DisposeAutoClip();
                 }
 
+                string firstPreset = Path.Combine(folder, "a.milk");
+                string secondPreset = Path.Combine(folder, "z.MILK");
+                string laterPreset = Path.Combine(folder, "0.milk");
+                File.WriteAllText(firstPreset, "[preset00]");
+                File.WriteAllText(secondPreset, "[preset00]");
+                var milkSettings = new ProjectMSettings
+                {
+                    Presets = ["manual.milk"], CrateFolder = folder, Order = "Ordered",
+                    CrateEdits = new CratePlaylistEdits(["z.MILK", "a.milk"], ["a.milk"])
+                };
+                SyncedCrateLibrary library = _autoClipCrates;
+                library.Invalidate(folder);
+                var milk = CreateProjectMSource(milkSettings);
+                ApplyProjectMSettings(milk, milkSettings);
+                _sources.Add(milk);
+                try
+                {
+                    Require(milk.ProjectMCratePresets.SequenceEqual([secondPreset]) && milk.ProjectM.Presets.SequenceEqual(["manual.milk"]),
+                        "MilkDrop did not use only the checked crate presets.");
+                    File.WriteAllText(laterPreset, "[preset00]");
+                    Require(RefreshSyncedCrates([folder]) == 1 && milk.ProjectMCratePresets.SequenceEqual([secondPreset, laterPreset]),
+                        "A re-pull did not append the new MilkDrop preset.");
+                    var presetScene = LayerConfigFile.FromEditorSources(BuildLayerEditorSources([milk], null), [], GetProjectSettingsForEditor());
+                    var restoredPreset = LayerConfigFile.Parse(JsonSerializer.Serialize(presetScene)).ToEditorSources()
+                        .Single(item => item.IsProjectM);
+                    Require(restoredPreset.ProjectM.CrateFolder == folder &&
+                        GetCratePlaylist(restoredPreset).Select(entry => entry.Enabled).SequenceEqual([true, false, true]),
+                        "MilkDrop crate choices were lost when reopening the scene.");
+                    var package = ScenePackage.CreatePlan(presetScene, resolveMilkDropCrate: GetSyncedCratePresets);
+                    var packagedPreset = package.Scene.Sources.Single(item => item.Type == nameof(LayerEditorSourceKind.ProjectM));
+                    Require(packagedPreset.ProjectM.CrateFolder == null &&
+                        package.Media.Select(item => item.SourcePath).SequenceEqual([secondPreset, laterPreset]),
+                        "Share did not snapshot the checked MilkDrop presets in order.");
+                    milkSettings.CrateFolder = null;
+                    milkSettings.CrateEdits = null;
+                    ApplyProjectMSettings(milk, milkSettings);
+                    Require(milk.ProjectMCratePresets.Count == 0 && milk.ProjectM.Presets.SequenceEqual(["manual.milk"]),
+                        "Switching MilkDrop back to manual presets lost the authored playlist.");
+                }
+                finally
+                {
+                    _sources.Remove(milk);
+                    milk.ProjectMPlayback?.Dispose();
+                }
+
                 SetAutoClipCrateFromEditor(unlinked.Id, startEmpty);
                 Require(other.Paths.Count == 0, "An empty crate fell back to the manual files.");
                 string firstPull = Path.Combine(startEmpty, "first.mp4");
                 File.Copy(fixture, firstPull);
-                Require(RefreshAutoClipCrates([startEmpty]) == 1 && other.Paths.SequenceEqual([firstPull]),
+                Require(RefreshSyncedCrates([startEmpty]) == 1 && other.Paths.SequenceEqual([firstPull]),
                     "A linked crate did not pick up its first video on re-pull.");
                 SetAutoClipCrateFromEditor(unlinked.Id, null);
                 Require(other.Paths.SequenceEqual([unrelated]) && unlinked.FilePaths.SequenceEqual([unrelated]),

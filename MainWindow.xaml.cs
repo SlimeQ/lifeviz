@@ -7967,7 +7967,7 @@ public partial class MainWindow : Window
         {
             CaptureSource.SourceType.Webcam => $"{prefix}Camera: {source.DisplayName}",
             CaptureSource.SourceType.File => $"{prefix}File: {source.DisplayName}",
-            CaptureSource.SourceType.ProjectM => $"{prefix}MilkDrop / projectM ({source.ProjectM.Presets.Count} presets)",
+            CaptureSource.SourceType.ProjectM => $"{prefix}MilkDrop / projectM ({(source.ProjectM.CrateFolder == null ? source.ProjectM.Presets.Count : source.ProjectMCratePresets.Count)} presets)",
             CaptureSource.SourceType.ColorPlane => $"{prefix}Color Plane: {FormatHexColor(source.ColorPlaneR, source.ColorPlaneG, source.ColorPlaneB)}",
             CaptureSource.SourceType.MoviePlaylist => $"{prefix}Movie Playlist: {source.DisplayName}",
             CaptureSource.SourceType.VideoSequence => $"{prefix}Video Sequence: {source.DisplayName}",
@@ -20815,6 +20815,7 @@ public partial class MainWindow : Window
                 AutoClipFadeSeconds = source.AutoClipFadeSeconds,
                 AutoClipLoopSelectedFile = source.AutoClipLoopSelectedFile,
                 AutoClipCrateFolder = source.AutoClipCrateFolder,
+                AutoClipCrateEdits = source.AutoClipCrateEdits?.Copy(),
                 TempoSyncEnabled = source.TempoSyncEnabled,
                 TempoLoopBpm = source.TempoLoopBpm,
                 AutoClipVideoOverrides = source.AutoClipVideoOverrides.Select(pair => new AppConfig.AutoClipVideoOverrideConfig
@@ -20991,6 +20992,7 @@ public partial class MainWindow : Window
                 AutoClipFadeSeconds = source.AutoClipFadeSeconds,
                 AutoClipLoopSelectedFile = source.AutoClipLoopSelectedFile,
                 AutoClipCrateFolder = source.AutoClipCrateFolder,
+                AutoClipCrateEdits = source.AutoClipCrateEdits?.Copy(),
                 SupportsTempoSync = SupportsTempoSync(source),
                 TempoSyncEnabled = source.TempoSyncEnabled,
                 TempoLoopBpm = source.TempoLoopBpm,
@@ -21340,8 +21342,7 @@ public partial class MainWindow : Window
 
     private void ApplySourceModel(CaptureSource source, LayerEditorSource model)
     {
-        source.ProjectM = model.ProjectM.Clone();
-        source.ProjectMPlayback?.Configure(source.ProjectM);
+        if (source.Type == CaptureSource.SourceType.ProjectM) ApplyProjectMSettings(source, model.ProjectM);
         source.Enabled = model.Enabled;
         source.SwitchChildren = source.Type == CaptureSource.SourceType.Group && model.SwitchChildren;
         source.BlendMode = ParseBlendModeOrDefault(model.BlendMode, source.BlendMode);
@@ -21392,6 +21393,7 @@ public partial class MainWindow : Window
             var crateFolder = model.UsesAutoClipCrate ? model.AutoClipCrateFolder : null;
             bool crateChanged = !string.Equals(source.AutoClipCrateFolder, crateFolder, StringComparison.OrdinalIgnoreCase);
             source.AutoClipCrateFolder = crateFolder;
+            source.AutoClipCrateEdits = model.AutoClipCrateEdits?.Copy();
             source.FilePaths.Clear();
             source.FilePaths.AddRange(paths);
             UpdateAutoClipCrateFiles(source, resetSequence: crateChanged);
@@ -21784,6 +21786,7 @@ public partial class MainWindow : Window
         if (source.Type == CaptureSource.SourceType.AutoClip)
         {
             source.AutoClipCrateFolder = string.IsNullOrWhiteSpace(config.AutoClipCrateFolder) ? null : config.AutoClipCrateFolder;
+            source.AutoClipCrateEdits = config.AutoClipCrateEdits?.Copy();
             if (source.AutoClipCrateFolder != null)
             {
                 source.FilePaths.Clear();
@@ -21793,6 +21796,7 @@ public partial class MainWindow : Window
             SyncAutoClipVideoOverrides(source, config.AutoClipVideoOverrides);
         }
         ApplySourceTempoSync(source);
+        if (source.Type == CaptureSource.SourceType.ProjectM) ConfigureProjectM(source);
 
         source.SimulationLayers.Clear();
         if (source.Type == CaptureSource.SourceType.SimGroup && config.SimulationLayers.Count > 0)
@@ -21999,6 +22003,7 @@ public partial class MainWindow : Window
             public double AutoClipFadeSeconds { get; set; }
             public bool AutoClipLoopSelectedFile { get; set; }
             public string? AutoClipCrateFolder { get; set; }
+            public CratePlaylistEdits? AutoClipCrateEdits { get; set; }
             public bool TempoSyncEnabled { get; set; }
             public double TempoLoopBpm { get; set; }
             public List<AutoClipVideoOverrideConfig> AutoClipVideoOverrides { get; set; } = new();
@@ -22182,6 +22187,7 @@ public partial class MainWindow : Window
 
         public ProjectMSettings ProjectM { get; set; } = new();
         public ProjectMPlayback? ProjectMPlayback { get; set; }
+        public IReadOnlyList<string> ProjectMCratePresets { get; set; } = [];
         public Guid Id { get; } = Guid.NewGuid();
         public SourceType Type { get; }
         public bool IsSequenceVideo => Type is SourceType.VideoSequence or SourceType.MoviePlaylist;
@@ -22231,6 +22237,7 @@ public partial class MainWindow : Window
         public double AutoClipFadeSeconds { get; set; }
         public bool AutoClipLoopSelectedFile { get; set; }
         public string? AutoClipCrateFolder { get; set; }
+        public CratePlaylistEdits? AutoClipCrateEdits { get; set; }
         public bool TempoSyncEnabled { get; set; }
         public double TempoLoopBpm { get; set; }
         public bool Mirror { get; set; }

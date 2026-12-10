@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -21,7 +22,8 @@ public partial class LayerEditorWindow
         var dialog = new ProjectMSettingsWindow(source.ProjectM,
             live ? () => _owner.GetProjectMStatus(source.Id) : null,
             live ? action => _owner.ControlProjectM(source.Id, action) : null,
-            _owner.CopyProjectMPreviewAudio) { Owner = this };
+            _owner.CopyProjectMPreviewAudio,
+            source.UsesCrate ? source.CratePlaylist.Where(entry => entry.Enabled).Select(entry => entry.Path).ToArray() : null) { Owner = this };
         if (dialog.ShowDialog() != true) return;
         source.ProjectM = dialog.Result.Clone();
         if (live) _owner.UpdateProjectMFromEditor(source.Id, source.ProjectM);

@@ -3,7 +3,7 @@
 1. In the LifeViz output window menu, choose **Sync Crates to Media Library…**.
 2. Paste a page such as `http://media-server:8000/show/`, or paste an individual ZIP link. Click **Find crates**.
 3. Choose or create one local media library folder. Select the ZIPs you want and click **Pull selected**.
-4. In the Scene Editor, select an AutoClip layer and click **Choose Synced Crate…**. For other layer types, use **Open crate library** to find the media files.
+4. In the Scene Editor, select an AutoClip or MilkDrop layer and click **Choose Synced Crate…**. For other layer types, use **Open crate library** to find the media files.
 
 ## Pull again to update scenes
 
@@ -15,9 +15,15 @@ If a different program keeps a Windows file lock, the old copy stays intact and 
 
 ## Play a synced crate in AutoClip
 
-Select an AutoClip layer and choose **AutoClip Settings → Choose Synced Crate…**. Pick a crate from the last media library you pulled to. Its eligible videos form the playlist, and the layer remembers the crate when you save the scene. A re-pull adds new eligible videos. Use **Crate Options…** to set shared omissions, or **Use Manual Files** to return to the layer's previous file list.
+Select an AutoClip layer and choose **AutoClip Settings → Choose Synced Crate…**. Pick a crate from the last media library you pulled to. The layer panel shows the crate videos. Check the ones you want to play, and select rows and use **Move Up** or **Move Down** to arrange them. Enable **Play files in list order** to use the displayed order. The scene saves each layer’s choices, and a re-pull adds new eligible videos below the existing list.
 
-The link uses the local crate folder and works offline. **Share…** packages the eligible clips as a fixed playlist so the recipient can play them without that library.
+**Crate Options…** still manages shared omissions across layers. Those videos are hidden from linked playlists. **Use Manual Files** restores the layer’s previous manually selected files. A video already playing or prepared for the next transition can finish.
+
+## Play a synced crate in MilkDrop
+
+In a MilkDrop layer, click **Choose Synced Crate…** and pick a crate containing `.milk` presets. The layer panel shows the presets and lets you check and reorder them. In **Presets & Playback…**, select **Ordered loop** to play in the displayed order or **Shuffle without repeats** to shuffle the checked presets. Re-pulls refresh the preset list. **Use Manual Presets** restores the previously selected presets.
+
+Crate links use the local folder and work offline. **Share…** packages the checked videos and presets as fixed playlists so the recipient can play them without that library.
 
 ## Follow a crate from a manually selected clip
 

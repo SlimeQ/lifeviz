@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -47,7 +48,9 @@ public partial class MainWindow
         var settings = new MenuItem { Header = "Presets & Playback..." };
         settings.Click += (_, _) =>
         {
-            var dialog = new ProjectMSettingsWindow(source.ProjectM, () => GetProjectMStatus(source.Id), action => ControlProjectM(source.Id, action), CopyProjectMPreviewAudio) { Owner = this };
+            var dialog = new ProjectMSettingsWindow(source.ProjectM, () => GetProjectMStatus(source.Id),
+                action => ControlProjectM(source.Id, action), CopyProjectMPreviewAudio,
+                source.ProjectM.CrateFolder == null ? null : source.ProjectMCratePresets) { Owner = this };
             if (dialog.ShowDialog() == true) UpdateProjectMFromEditor(source.Id, dialog.Result);
         };
         menu.Items.Add(settings);
@@ -66,7 +69,7 @@ public partial class MainWindow
         var source = FindSourceById(id);
         if (source?.Type != CaptureSource.SourceType.ProjectM) return;
         source.ProjectMPlayback ??= new ProjectMPlayback();
-        source.ProjectMPlayback.Configure(source.ProjectM);
+        ConfigureProjectM(source);
         if (action == 0) source.ProjectMPlayback.Reset();
         else source.ProjectMPlayback.Move(action, _audioBeatDetector.BeatCount);
         RenderFrame();
@@ -78,10 +81,30 @@ public partial class MainWindow
         {
             var source = FindSourceById(id);
             if (source?.Type != CaptureSource.SourceType.ProjectM) return;
-            source.ProjectM = settings.Clone();
-            source.ProjectMPlayback?.Configure(source.ProjectM);
+            ApplyProjectMSettings(source, settings);
             RenderFrame(); SaveConfig(); RebuildSourcesMenu();
         });
+    }
+
+    private void ApplyProjectMSettings(CaptureSource source, ProjectMSettings settings)
+    {
+        source.ProjectM = settings.Clone();
+        ConfigureProjectM(source);
+    }
+
+    private void ConfigureProjectM(CaptureSource source)
+    {
+        var settings = source.ProjectM;
+        if (settings.CrateFolder is { } folder)
+        {
+            source.ProjectMCratePresets = AutoClipCrates.ResolveCrate(
+                folder, source.ProjectMCratePresets, settings.CrateEdits, presets: true);
+            settings = settings.Clone();
+            settings.Presets = source.ProjectMCratePresets.ToList();
+        }
+        else source.ProjectMCratePresets = [];
+
+        source.ProjectMPlayback?.Configure(settings);
     }
 
     private void CaptureProjectMSource(CaptureSource source, double sceneTime)
@@ -89,7 +112,7 @@ public partial class MainWindow
         source.ProjectMPlayback ??= new ProjectMPlayback();
         if (!source.IsInitialized)
         {
-            source.ProjectMPlayback.Configure(source.ProjectM);
+            ConfigureProjectM(source);
             source.IsInitialized = true;
         }
         var engine = GetReferenceSimulationEngine();

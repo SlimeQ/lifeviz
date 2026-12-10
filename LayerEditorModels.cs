@@ -715,15 +715,30 @@ internal sealed class LayerEditorSource : LayerEditorNotify
         {
             if (!SetField(ref _autoClipCrateFolder, value)) return;
             OnPropertyChanged(nameof(UsesAutoClipCrate));
-            OnPropertyChanged(nameof(AutoClipCrateLabel));
-            OnPropertyChanged(nameof(Details));
+            NotifyCrateChanged();
         }
     }
 
     public bool UsesAutoClipCrate => !string.IsNullOrWhiteSpace(AutoClipCrateFolder);
-    public string AutoClipCrateLabel => UsesAutoClipCrate
-        ? AutoClipCrateLibrary.GetCrateLabel(AutoClipCrateFolder!)
-        : string.Empty;
+    public CratePlaylistEdits? AutoClipCrateEdits { get; set; }
+    public string? CrateFolder => IsProjectM ? ProjectM.CrateFolder : AutoClipCrateFolder;
+    public bool UsesCrate => !string.IsNullOrWhiteSpace(CrateFolder);
+    public string CrateLabel => CrateFolder is { } folder ? SyncedCrateLibrary.GetCrateLabel(folder) : string.Empty;
+
+    private IReadOnlyList<CratePlaylistEntry> _cratePlaylist = [];
+    public IReadOnlyList<CratePlaylistEntry> CratePlaylist
+    {
+        get => _cratePlaylist;
+        set => SetField(ref _cratePlaylist, value);
+    }
+
+    private void NotifyCrateChanged()
+    {
+        OnPropertyChanged(nameof(CrateFolder));
+        OnPropertyChanged(nameof(UsesCrate));
+        OnPropertyChanged(nameof(CrateLabel));
+        OnPropertyChanged(nameof(Details));
+    }
 
     public ObservableCollection<string> AutoClipVideoPaths { get; } = new();
     public ObservableCollection<LayerEditorAutoClipVideoOverride> AutoClipVideoOverrides { get; } = new();
@@ -1086,7 +1101,7 @@ internal sealed class LayerEditorSource : LayerEditorNotify
     public ProjectMSettings ProjectM
     {
         get => _projectM;
-        set { if (SetField(ref _projectM, value)) OnPropertyChanged(nameof(Details)); }
+        set { if (SetField(ref _projectM, value)) NotifyCrateChanged(); }
     }
     public bool IsProjectM => Kind == LayerEditorSourceKind.ProjectM;
     public bool IsColorPlane => Kind == LayerEditorSourceKind.ColorPlane;
@@ -1156,12 +1171,13 @@ internal sealed class LayerEditorSource : LayerEditorNotify
         LayerEditorSourceKind.Window => string.IsNullOrWhiteSpace(WindowTitle) ? "Window source" : WindowTitle,
         LayerEditorSourceKind.Webcam => string.IsNullOrWhiteSpace(WebcamId) ? "Any available camera" : "Camera layer",
         LayerEditorSourceKind.File => string.IsNullOrWhiteSpace(FilePath) ? "File source" : FilePath,
+        LayerEditorSourceKind.ProjectM when UsesCrate => $"{ProjectM.Order} | {ProjectM.Advance}",
         LayerEditorSourceKind.ProjectM => $"{ProjectM.Presets.Count} presets | {ProjectM.Order} | {ProjectM.Advance}",
         LayerEditorSourceKind.ColorPlane => string.IsNullOrWhiteSpace(ColorHex) ? "Solid color" : ColorHex,
         LayerEditorSourceKind.Youtube => string.IsNullOrWhiteSpace(FilePath) ? "YouTube source" : FilePath,
         LayerEditorSourceKind.MoviePlaylist => $"{MoviePlaylist.Movies.Count} movies · loops in order",
         LayerEditorSourceKind.VideoSequence => FilePaths.Count > 0 ? $"{FilePaths.Count} files" : "Video sequence",
-        LayerEditorSourceKind.AutoClip when UsesAutoClipCrate => $"Synced crate · {AutoClipCrateLabel}",
+        LayerEditorSourceKind.AutoClip when UsesAutoClipCrate => $"Synced crate · {CrateLabel}",
         LayerEditorSourceKind.AutoClip => $"{AutoClipVideoPaths.Count} video{(AutoClipVideoPaths.Count == 1 ? string.Empty : "s")}",
         LayerEditorSourceKind.Group => "Layer group",
         LayerEditorSourceKind.SimGroup => $"{(Enabled ? "Enabled" : "Disabled")} | {SimulationLayers.Count} sim layer{(SimulationLayers.Count == 1 ? string.Empty : "s")}",

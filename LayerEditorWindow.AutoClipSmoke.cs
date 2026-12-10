@@ -89,16 +89,53 @@ public partial class LayerEditorWindow
         }
         ValidateAutoClipMultiSelectionForSmoke(model);
         var manual = model.AutoClipVideoPaths.ToArray();
-        string crate = Path.Combine(Path.GetTempPath(), "Crates", "DJ-set-0123456789abcdef");
+        string crateRoot = Path.Combine(Path.GetTempPath(), $"lifeviz-crate-editor-{Guid.NewGuid():N}");
+        string crate = Directory.CreateDirectory(Path.Combine(crateRoot, "Crates", "DJ-set-0123456789abcdef")).FullName;
+        string firstCrateClip = Path.Combine(crate, "a.mp4");
+        string secondCrateClip = Path.Combine(crate, "b.mp4");
         if (!AutoClipChooseCrateButton.IsVisible || AutoClipUseManualFilesButton.IsVisible)
             throw new InvalidOperationException("Manual mode did not offer the crate picker.");
-        SetAutoClipCrate(model, crate);
-        UpdateLayout();
-        if (AutoClipManualFiles.IsVisible || !AutoClipUseManualFilesButton.IsVisible ||
-            model.AutoClipCrateLabel != "DJ-set" || !model.AutoClipVideoPaths.SequenceEqual(manual))
-            throw new InvalidOperationException("Crate mode did not replace the manual file controls.");
-        AutoClipUseManualFilesButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        UpdateLayout();
+        try
+        {
+            File.WriteAllText(firstCrateClip, "");
+            File.WriteAllText(secondCrateClip, "");
+            SetSyncedCrate(model, crate);
+            UpdateLayout();
+            if (AutoClipManualFiles.IsVisible || !AutoClipUseManualFilesButton.IsVisible ||
+                model.CrateLabel != "DJ-set" || !model.AutoClipVideoPaths.SequenceEqual(manual))
+                throw new InvalidOperationException("Crate mode did not replace the manual file controls.");
+
+            var crateList = Descendants(root).OfType<ListBox>().Single(list => list.Name == "CratePlaylistList" && list.IsVisible);
+            crateList.ScrollIntoView(crateList.Items[0]);
+            UpdateLayout();
+            var row = (ListBoxItem)crateList.ItemContainerGenerator.ContainerFromIndex(0);
+            var check = Descendants(row).OfType<CheckBox>().Single();
+            check.IsChecked = false;
+            check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (model.AutoClipCrateEdits?.Omitted.SingleOrDefault() != "a.mp4")
+                throw new InvalidOperationException("Toggling a crate row did not save its omission.");
+
+            crateList.SelectedIndex = 1;
+            var move = Descendants(root).OfType<Button>()
+                .Single(button => ReferenceEquals(button.Tag, crateList) && Equals(button.CommandParameter, "-1"));
+            move.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (model.AutoClipCrateEdits?.Order.SequenceEqual(["b.mp4", "a.mp4"]) != true)
+                throw new InvalidOperationException("The crate move control did not save the displayed order.");
+            crateList.BringIntoView();
+            UpdateLayout();
+            SaveSnapshot(Path.ChangeExtension(imagePath, "crate.png"));
+
+            AutoClipUseManualFilesButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            UpdateLayout();
+        }
+        finally
+        {
+            File.Delete(firstCrateClip);
+            File.Delete(secondCrateClip);
+            Directory.Delete(crate);
+            Directory.Delete(Path.Combine(crateRoot, "Crates"));
+            Directory.Delete(crateRoot);
+        }
         if (!AutoClipManualFiles.IsVisible || model.UsesAutoClipCrate || !model.AutoClipVideoPaths.SequenceEqual(manual))
             throw new InvalidOperationException("Use Manual Files did not restore the authored playlist.");
         UpdateAudioMonitor();

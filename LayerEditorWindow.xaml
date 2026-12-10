@@ -598,6 +598,48 @@
                 </StackPanel>
             </Border>
         </DataTemplate>
+        <DataTemplate x:Key="SyncedCratePlaylistTemplate">
+            <StackPanel Margin="0,0,0,8">
+                <DockPanel Margin="0,0,0,6">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Content="Move Up" Tag="{Binding ElementName=CratePlaylistList}" CommandParameter="-1"
+                                Click="CratePlaylistMove_Click" ToolTip="Playback uses this order when ordered playback is on." />
+                        <Button Content="Move Down" Tag="{Binding ElementName=CratePlaylistList}" CommandParameter="1"
+                                Click="CratePlaylistMove_Click" ToolTip="Playback uses this order when ordered playback is on." />
+                    </StackPanel>
+                    <TextBlock Text="{Binding CrateLabel, StringFormat='Synced crate · {0}'}"
+                               ToolTip="{Binding CrateFolder}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </DockPanel>
+                <ListBox x:Name="CratePlaylistList" ItemsSource="{Binding CratePlaylist}" SelectionMode="Extended"
+                         AutomationProperties.Name="Synced crate playlist" Height="164" Background="#151515"
+                         Foreground="#E8E8E8" BorderBrush="#404040" HorizontalContentAlignment="Stretch"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel Margin="4,2">
+                                <CheckBox DockPanel.Dock="Left" Width="22" VerticalAlignment="Center"
+                                          IsChecked="{Binding Enabled, Mode=OneWay}" Click="CratePlaylistToggle_Click"
+                                          AutomationProperties.Name="{Binding RelativePath}" />
+                                <TextBlock Text="{Binding RelativePath}" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding RelativePath}" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Text="No eligible files in this crate." Foreground="#AFAFAF" Margin="0,4,0,0">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding CratePlaylist.Count}" Value="0">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </StackPanel>
+        </DataTemplate>
     </Window.Resources>
 
     <Grid Margin="12"
@@ -1308,7 +1350,12 @@
                                                     <Button Content="Previous" Tag="-1" Click="ProjectMControl_Click" IsEnabled="{Binding DataContext.LiveMode, RelativeSource={RelativeSource AncestorType=Window}}" />
                                                     <Button Content="Next" Tag="1" Click="ProjectMControl_Click" IsEnabled="{Binding DataContext.LiveMode, RelativeSource={RelativeSource AncestorType=Window}}" />
                                                     <Button Content="Retry / Restart" Tag="0" Click="ProjectMControl_Click" IsEnabled="{Binding DataContext.LiveMode, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                                    <Button Content="Choose Synced Crate…" Click="ChooseSyncedCrate_Click" />
+                                                    <Button Content="Use Manual Presets" Click="UseManualCratePlaylist_Click"
+                                                            Visibility="{Binding UsesCrate, Converter={StaticResource BoolToVisibility}}" />
                                                 </WrapPanel>
+                                                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource SyncedCratePlaylistTemplate}"
+                                                                Visibility="{Binding UsesCrate, Converter={StaticResource BoolToVisibility}}" />
                                             </StackPanel>
                                         </GroupBox>
                                         <GroupBox Header="Tempo Sync"
@@ -1343,17 +1390,15 @@
                                                            Foreground="#AFAFAF"
                                                            TextWrapping="Wrap"
                                                            Margin="0,0,0,8" />
-                                                <TextBlock Text="{Binding AutoClipCrateLabel, StringFormat='Synced crate · {0}'}"
-                                                           Visibility="{Binding UsesAutoClipCrate, Converter={StaticResource BoolToVisibility}}"
-                                                           ToolTip="{Binding AutoClipCrateFolder}" TextTrimming="CharacterEllipsis"
-                                                           Margin="0,0,0,6" />
                                                 <WrapPanel Margin="0,0,0,8">
-                                                    <Button x:Name="AutoClipChooseCrateButton" Content="Choose Synced Crate…" Click="AutoClipChooseCrate_Click" />
+                                                    <Button x:Name="AutoClipChooseCrateButton" Content="Choose Synced Crate…" Click="ChooseSyncedCrate_Click" />
                                                     <Button Content="Crate Options…" Click="AutoClipCrateOptions_Click"
                                                             Visibility="{Binding UsesAutoClipCrate, Converter={StaticResource BoolToVisibility}}" />
-                                                    <Button x:Name="AutoClipUseManualFilesButton" Content="Use Manual Files" Click="AutoClipUseManualFiles_Click"
+                                                    <Button x:Name="AutoClipUseManualFilesButton" Content="Use Manual Files" Click="UseManualCratePlaylist_Click"
                                                             Visibility="{Binding UsesAutoClipCrate, Converter={StaticResource BoolToVisibility}}" />
                                                 </WrapPanel>
+                                                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource SyncedCratePlaylistTemplate}"
+                                                                Visibility="{Binding UsesCrate, Converter={StaticResource BoolToVisibility}}" />
                                                 <StackPanel x:Name="AutoClipManualFiles">
                                                     <StackPanel.Style>
                                                         <Style TargetType="StackPanel">

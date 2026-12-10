@@ -458,6 +458,7 @@ public partial class LayerEditorWindow : Window
             }
 
             _viewModel.SelectedSource = source;
+            RefreshSelectedCratePlaylist();
 
             if (_viewModel.SelectedSource != null)
             {

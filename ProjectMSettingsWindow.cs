@@ -1,5 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
@@ -25,7 +26,8 @@ internal sealed partial class ProjectMSettingsWindow : Window
     private static readonly Brush PanelBrush = new SolidColorBrush(Color.FromRgb(42, 42, 42));
     public ProjectMSettings Result { get; private set; }
 
-    public ProjectMSettingsWindow(ProjectMSettings settings, Func<string>? status = null, Action<int>? control = null, Action<float[]>? previewAudio = null)
+    public ProjectMSettingsWindow(ProjectMSettings settings, Func<string>? status = null, Action<int>? control = null,
+        Action<float[]>? previewAudio = null, IReadOnlyList<string>? cratePresets = null)
     {
         Result = settings.Clone();
         _playlist = new(Result.Presets);
@@ -103,14 +105,30 @@ internal sealed partial class ProjectMSettingsWindow : Window
         libraryButtons.Children.Add(Button("Import .milk Files...", Import));
         DockPanel.SetDock(libraryButtons, Dock.Bottom); libraryPanel.Children.Add(libraryButtons);
         libraryPanel.Children.Add(_library);
-        AddTop(selectedPanel, new TextBlock { Text = "This layer's playlist", FontSize = 17, FontWeight = FontWeights.SemiBold });
-        AddTop(selectedPanel, new TextBlock { Text = "Ctrl/Shift selects multiple presets. Changes take effect when saved.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 5) });
+        AddTop(selectedPanel, new TextBlock
+        {
+            Text = cratePresets != null ? "Synced crate playlist" : "This layer's playlist",
+            FontSize = 17, FontWeight = FontWeights.SemiBold
+        });
+        AddTop(selectedPanel, new TextBlock
+        {
+            Text = cratePresets != null ? "Change which presets play and their order in the Scene Editor."
+                : "Ctrl/Shift selects multiple presets. Changes take effect when saved.",
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 5)
+        });
         var playlistButtons = new WrapPanel();
         playlistButtons.Children.Add(Button("Remove", (_, _) => { foreach (string p in _selected.SelectedItems.Cast<string>().ToArray()) _playlist.Remove(p); }));
         playlistButtons.Children.Add(Button("Move Up", (_, _) => Move(-1)));
         playlistButtons.Children.Add(Button("Move Down", (_, _) => Move(1)));
         DockPanel.SetDock(playlistButtons, Dock.Bottom); selectedPanel.Children.Add(playlistButtons);
-        _selected.ItemsSource = _playlist; selectedPanel.Children.Add(_selected);
+        _selected.ItemsSource = cratePresets ?? (IEnumerable<string>)_playlist; selectedPanel.Children.Add(_selected);
+        if (cratePresets != null)
+        {
+            libraryPanel.Visibility = playlistButtons.Visibility = Visibility.Collapsed;
+            Grid.SetColumn(selectedPanel, 0);
+            Grid.SetColumnSpan(selectedPanel, 2);
+            selectedPanel.Margin = new Thickness(0);
+        }
         foreach (ListBox list in new[] { _library, _selected })
         {
             VirtualizingPanel.SetIsVirtualizing(list, true);
@@ -119,6 +137,7 @@ internal sealed partial class ProjectMSettingsWindow : Window
         }
         Loaded += async (_, _) =>
         {
+            if (cratePresets != null) return;
             _count.Text = "Loading preset library...";
             try { _all = await Task.Run(() => ProjectMLibrary.Presets.ToArray()); Filter(); }
             catch (Exception ex) { _count.Text = $"Preset library unavailable: {ex.Message}"; }
