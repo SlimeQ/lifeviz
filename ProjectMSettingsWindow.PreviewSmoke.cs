@@ -29,6 +29,11 @@ internal sealed partial class ProjectMSettingsWindow
         string original = JsonSerializer.Serialize(Result);
         string first = Result.Presets[0], second = Result.Presets[1];
         _library.SelectedItem = first;
+        Check(_previewPaused.IsChecked == true, "The live-safe preview must start paused.");
+        Advance();
+        Check(_previewWorker == null && _previewFrames == 0 && _previewImage.Source == null,
+            "Browsing with the default settings started an animated preview.");
+        _previewPaused.IsChecked = false;
         long framesBefore = _previewFrames;
         TickPreview(_previewSelectedAt + 0.05);
         Check(_previewFrames == framesBefore && _previewWorker == null, "Preview selection debounce was bypassed.");
@@ -93,6 +98,7 @@ internal sealed partial class ProjectMSettingsWindow
         Show();
         // Let the Loaded event's real dispatcher timer animate a fresh selection.
         SelectPreview(Result.Presets[0]);
+        _previewPaused.IsChecked = false;
         long frames = _previewFrames;
         var frame = new DispatcherFrame();
         var started = DateTime.UtcNow;
