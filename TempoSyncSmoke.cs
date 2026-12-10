@@ -88,6 +88,7 @@ internal static class TempoSyncSmoke
 
             Expect(RunAutoClipBarSnap(loop24, loop28, clock, out string autoClip), $"AutoClip clip boundaries land on bar lines: {autoClip}");
             Expect(RunLayerConfigRoundTrip(loop24, out string persistence), $"tempo settings survive the layer config file: {persistence}");
+            Expect(RunOddFitCrateAutoClip(directory, clock), "a synced crate AutoClip decodes odd-size Fit frames with alpha in streaming and cache modes");
         }
         finally
         {
@@ -305,6 +306,52 @@ internal static class TempoSyncSmoke
         return switches.Count >= 3 && worst <= 0.07 && frames >= 350;
     }
 
+    private static bool RunOddFitCrateAutoClip(string directory, FakeClock clock)
+    {
+        string crate = Directory.CreateDirectory(Path.Combine(directory, "Crates",
+            RemoteCrateImport.ArchiveFolderName(new Uri("https://example.com/odd-fit.zip")))).FullName;
+        string loopPath = Path.Combine(crate, "odd-fit-alpha.mkv");
+        GenerateLoop(loopPath, 48, 24, subsampledAlpha: true);
+        var library = new SyncedCrateLibrary(Path.Combine(directory, "odd-fit-crate-options.json"));
+        var clips = library.ResolveCrate(crate, []);
+        if (clips.Count != 1) return false;
+
+        FileCaptureService.LoopFrameCache.Clear();
+        FileCaptureService.LoopFrameCache.SetBudgetBytes(0);
+        if (!CaptureFit(height: 35, expectPadding: false)) return false;
+
+        FileCaptureService.LoopFrameCache.SetBudgetBytes(64L * 1024 * 1024);
+        if (!CaptureFit(height: 31, expectPadding: true)) return false;
+
+        var wait = Stopwatch.StartNew();
+        while (FileCaptureService.LoopFrameCache.CompleteEntryCount == 0 && wait.Elapsed.TotalSeconds < 5)
+            Thread.Sleep(20);
+        return FileCaptureService.LoopFrameCache.CompleteEntryCount == 1;
+
+        bool CaptureFit(int height, bool expectPadding)
+        {
+            const int width = 63;
+            clock.Bpm = 120;
+            clock.BeatPosition = 0;
+            using var session = new FileCaptureService.AutoClipSession([], 2, 2, 0, 0);
+            session.UpdateSettings(clips, 2, 2, 0, 0);
+            session.SetTempoSync(_ => new TempoSyncSettings(120));
+            session.SetOfflineRenderMode(true, 24);
+            for (int step = 0; step < 8; step++)
+            {
+                clock.BeatPosition = step / 12.0;
+                var frame = session.CaptureFrame(width, height, FitMode.Fit, includeSource: false);
+                if (!frame.HasValue) continue;
+                var pixels = frame.Value.OverlayDownscaled;
+                int center = (height / 2 * width + width / 2) * 4;
+                return pixels.Length == width * height * 4 &&
+                    pixels[center + 1] > 200 && pixels[center + 3] is >= 158 and <= 162 &&
+                    (!expectPadding || pixels[3] == 0);
+            }
+            return false;
+        }
+    }
+
     /// <summary>
     /// Diagnostic over real loops: a tempo-synced AutoClip of every video in
     /// <paramref name="directory"/>, captured live at 1280x720 while a fake clock runs
@@ -504,7 +551,7 @@ internal static class TempoSyncSmoke
         return (int)Math.Round(bgra[center + 2] / 4.0);
     }
 
-    internal static void GenerateLoop(string path, int frames, int fps)
+    internal static void GenerateLoop(string path, int frames, int fps, bool subsampledAlpha = false)
     {
         if (File.Exists(path)) return;
         const int width = 64;
@@ -520,7 +567,7 @@ internal static class TempoSyncSmoke
                     frame[p] = 128;
                     frame[p + 1] = (byte)(255 - i * 4);
                     frame[p + 2] = (byte)(i * 4);
-                    frame[p + 3] = 255;
+                    frame[p + 3] = subsampledAlpha ? (byte)160 : (byte)255;
                 }
 
                 stream.Write(frame);
@@ -533,7 +580,7 @@ internal static class TempoSyncSmoke
             CreateNoWindow = true,
             RedirectStandardError = true
         };
-        foreach (string arg in new[] { "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", $"{width}x{height}", "-r", fps.ToString(), "-i", raw, "-c:v", "ffv1", path })
+        foreach (string arg in new[] { "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", $"{width}x{height}", "-r", fps.ToString(), "-i", raw, "-c:v", "ffv1", "-pix_fmt", subsampledAlpha ? "yuva420p" : "bgra", path })
         {
             psi.ArgumentList.Add(arg);
         }

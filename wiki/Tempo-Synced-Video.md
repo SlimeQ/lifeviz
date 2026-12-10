@@ -23,7 +23,7 @@ The tempo changes how fast the loop moves, never its length in beats:
 
 ### AutoClip with Sync to Beat
 
-- **Frames:** each clip takes its frames from the beat clock, so the random start offset and **Loop selected file** are irrelevant: a synced clip is always its loop.
+- **Frames:** each clip takes its frames from the beat clock, so AutoClip plays the complete loop from the beat phase. **Fit** keeps the exact scene dimensions, including odd widths, and pads alpha videos with transparency in both cached and streamed playback.
 - **Bar-aligned timing:** clip lengths and delays still use the AutoClip ranges (in seconds), but every clip and delay ends on the bar line nearest its nominal end, and at least half a bar away. Successive clips therefore switch on downbeats.
 - **Play whole file:** plays exactly one loop length.
 - **Switching modes:** turning sync on or off restarts the AutoClip schedule. Per-file tag changes apply from the next clip.

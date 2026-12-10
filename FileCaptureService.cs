@@ -2382,8 +2382,9 @@ internal sealed partial class FileCaptureService : IDisposable
             {
                 FitMode.Fill =>
                     $"scale={targetWidth}:{targetHeight}:force_original_aspect_ratio=increase,crop={targetWidth}:{targetHeight}",
+                // Subsampled formats can round odd pad dimensions down below the scaled frame.
                 FitMode.Fit =>
-                    $"scale={targetWidth}:{targetHeight}:force_original_aspect_ratio=decrease,pad={targetWidth}:{targetHeight}:(ow-iw)/2:(oh-ih)/2:{(preserveAlpha ? "black@0" : "black")}",
+                    $"scale={targetWidth}:{targetHeight}:force_original_aspect_ratio=decrease,format=bgra,pad={targetWidth}:{targetHeight}:(ow-iw)/2:(oh-ih)/2:{(preserveAlpha ? "black@0" : "black")}",
                 FitMode.Stretch =>
                     $"scale={targetWidth}:{targetHeight}",
                 _ => throw new InvalidOperationException($"Fit mode {fitMode} does not support direct ffmpeg output.")
