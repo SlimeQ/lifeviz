@@ -71,20 +71,22 @@ internal static class RemoteCrateImport
         return ReadLinks(address, Encoding.UTF8.GetString(index.ToArray()));
     }
 
+    internal static bool IsArchiveForSource(Uri source, Uri archive) =>
+        IsWebAddress(archive) && IsZip(archive) &&
+        (IsZip(source) ? ArchiveIdentity(archive) == ArchiveIdentity(source) :
+            archive.Scheme == source.Scheme && archive.Port == source.Port &&
+            StringComparer.OrdinalIgnoreCase.Equals(archive.IdnHost, source.IdnHost) &&
+            archive.AbsolutePath.StartsWith(new Uri(source, ".").AbsolutePath, StringComparison.Ordinal));
+
     internal static IReadOnlyList<Uri> ReadLinks(Uri page, string html)
     {
         var result = new List<Uri>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        string subtree = new Uri(page, ".").AbsolutePath;
         foreach (Match match in Links.Matches(InertMarkup.Replace(html, "")))
         {
             string href = WebUtility.HtmlDecode(match.Groups.Cast<Group>().Skip(1)
                 .First(g => g.Success).Value.Trim());
-            if (!Uri.TryCreate(page, href, out Uri? url) || !IsWebAddress(url) || !IsZip(url)
-                || url.Scheme != page.Scheme || url.Port != page.Port
-                || !StringComparer.OrdinalIgnoreCase.Equals(url.IdnHost, page.IdnHost)
-                || !url.AbsolutePath.StartsWith(subtree, StringComparison.Ordinal))
-                continue;
+            if (!Uri.TryCreate(page, href, out Uri? url) || !IsArchiveForSource(page, url)) continue;
             url = new UriBuilder(url) { Fragment = "" }.Uri;
             if (!seen.Add(ArchiveIdentity(url))) continue;
             result.Add(url);

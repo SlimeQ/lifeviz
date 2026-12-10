@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../RemoteCrateImport.cs" Link="RemoteCrateImport.cs" />
+    <Compile Include="../../CrateLibraryCatalog.cs" Link="CrateLibraryCatalog.cs" />
   </ItemGroup>
 </Project>

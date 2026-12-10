@@ -106,7 +106,7 @@ public partial class LayerEditorWindow
 
         if (FindSceneTreeViewport() is { } viewport &&
             FindAncestor<ScrollViewer>(viewport) is { } scroller &&
-            GetSceneTreeEdgeScrollOffset(scroller, GetSceneTreeBounds(viewport), hover.Point) != scroller.VerticalOffset)
+            GetDragEdgeScrollOffset(scroller, GetSceneTreeBounds(viewport), hover.Point) != scroller.VerticalOffset)
         {
             _sceneTreeEdgeScrollTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(25),
                 DispatcherPriority.Input, SceneTreeEdgeScroll_Tick, Dispatcher);
@@ -124,7 +124,7 @@ public partial class LayerEditorWindow
         if (_sceneTreeDragHover is { } hover && FindSceneTreeViewport() is { } viewport &&
             FindAncestor<ScrollViewer>(viewport) is { } scroller)
         {
-            double offset = GetSceneTreeEdgeScrollOffset(scroller, GetSceneTreeBounds(viewport), hover.Point);
+            double offset = GetDragEdgeScrollOffset(scroller, GetSceneTreeBounds(viewport), hover.Point);
             if (offset != scroller.VerticalOffset)
             {
                 scroller.ScrollToVerticalOffset(offset);
@@ -172,7 +172,7 @@ public partial class LayerEditorWindow
         RefreshSceneTreeDragHover();
     }
 
-    private static double GetSceneTreeEdgeScrollOffset(ScrollViewer scroller, Rect viewport, Point point)
+    private static double GetDragEdgeScrollOffset(ScrollViewer scroller, Rect viewport, Point point)
     {
         double offset = scroller.VerticalOffset;
         if (!viewport.Contains(point) || scroller.ScrollableHeight <= 0) return offset;

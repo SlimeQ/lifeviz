@@ -1,14 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using Microsoft.Win32;
 
 namespace lifeviz;
 
@@ -62,7 +59,7 @@ public partial class MainWindow
     }
 
     internal IReadOnlyList<SyncedCrateLibrary.SyncedCrate> ListSyncedCrates() =>
-        SyncedCrateLibrary.ListSyncedCrates(ReadCrateLibraryPreferences()?.Folder);
+        SyncedCrateLibrary.ListSyncedCrates(CrateLibraryCatalog.Load(CrateLibraryPreferencesPath).Folder);
 
     internal IReadOnlyList<string> GetSyncedAutoClipFiles(string folder, CratePlaylistEdits? edits) =>
         AutoClipCrates.ResolveCrate(folder, [], edits);
@@ -240,33 +237,18 @@ public partial class MainWindow
             }
         }
     }
-    private sealed record CrateLibraryPreferences(string Url, string Folder);
     private static string CrateLibraryPreferencesPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "lifeviz", "crate-library.json");
 
-    private static CrateLibraryPreferences? ReadCrateLibraryPreferences()
+    internal async Task<(RemoteCrateImport.PullResult Result, int Added)> PullCratesAsync(string destination,
+        IReadOnlyList<Uri> archives, IProgress<string> progress, CancellationToken cancellationToken)
     {
-        try
-        {
-            string path = CrateLibraryPreferencesPath;
-            if (!File.Exists(path)) return null;
-            return JsonSerializer.Deserialize<CrateLibraryPreferences>(File.ReadAllText(path));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
-    }
-
-    private static bool SaveCrateLibraryPreferences(Uri source, string folder)
-    {
-        try
-        {
-            string path = CrateLibraryPreferencesPath;
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            // Do not remember query strings: some URLs carry short-lived access tokens.
-            File.WriteAllText(path, JsonSerializer.Serialize(
-                new CrateLibraryPreferences(source.GetLeftPart(UriPartial.Path), folder)));
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        var result = await Task.Run(() => RemoteCrateImport.PullAsync(destination, archives, progress, cancellationToken,
+            refreshMedia: (paths, retryLocked) => Dispatcher.InvokeAsync(
+                () => RefreshCrateMedia(paths, retryLocked)).Task), cancellationToken);
+        int added = RefreshSyncedCrates(archives.Select(archive =>
+            Path.Combine(result.Folder, RemoteCrateImport.ArchiveFolderName(archive))));
+        return (result, added);
     }
 
     private void ImportRemoteCrates_Click(object sender, RoutedEventArgs e)
@@ -277,168 +259,9 @@ public partial class MainWindow
             return;
         }
 
-        var view = new Window
-        {
-            Owner = this, Title = "Sync Crates to Media Library", Width = 660, MinWidth = 480,
-            Height = 440, MinHeight = 320, WindowStartupLocation = WindowStartupLocation.CenterOwner
-        };
-        var grid = new Grid { Margin = new Thickness(16) };
-        for (int i = 0; i < 8; i++) grid.RowDefinitions.Add(new RowDefinition
-        {
-            Height = i == 5 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto
-        });
-
-        void Add(UIElement element, int row)
-        {
-            Grid.SetRow(element, row);
-            grid.Children.Add(element);
-        }
-
-        var saved = ReadCrateLibraryPreferences();
-        var url = new TextBox { Text = saved?.Url ?? "", Margin = new Thickness(0, 4, 0, 10) };
-        var folder = new TextBox { Text = saved?.Folder ?? "", IsReadOnly = true, Margin = new Thickness(0, 0, 8, 0) };
-        var browse = new Button { Content = "Choose folder…", Padding = new Thickness(8, 2, 8, 2) };
-        var folderRow = new DockPanel { Margin = new Thickness(0, 4, 0, 12) };
-        DockPanel.SetDock(browse, Dock.Right);
-        folderRow.Children.Add(browse);
-        folderRow.Children.Add(folder);
-        var choices = new StackPanel();
-        var archiveChoices = new List<(CheckBox Choice, Button Configure)>();
-        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
-        var find = new Button { Content = "Find crates", MinWidth = 95, Margin = new Thickness(0, 0, 8, 0) };
-        var import = new Button { Content = "Pull selected", MinWidth = 120, IsEnabled = false,
-            Margin = new Thickness(0, 0, 8, 0) };
-        var open = new Button { Content = "Open crate library", MinWidth = 130, IsEnabled = false,
-            Margin = new Thickness(0, 0, 8, 0) };
-        var cancel = new Button { Content = "Close", MinWidth = 70 };
-        var buttons = new WrapPanel();
-        foreach (var button in new[] { find, import, open, cancel }) buttons.Children.Add(button);
-
-        Add(new TextBlock { Text = "Crate page or ZIP URL" }, 0);
-        Add(url, 1);
-        Add(new TextBlock { Text = "Shared media library folder" }, 2);
-        Add(folderRow, 3);
-        Add(new TextBlock { Text = "Pulling the same crate again updates matching files. It does not delete old clips." }, 4);
-        Add(new ScrollViewer { Content = choices, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 5);
-        Add(status, 6);
-        Add(buttons, 7);
-        view.Content = grid;
-
-        CancellationTokenSource? active = null;
-        string? imported = null;
-        void RefreshButtons()
-        {
-            bool idle = active == null;
-            find.IsEnabled = browse.IsEnabled = url.IsEnabled = choices.IsEnabled = idle;
-            bool hasLibrary = Directory.Exists(folder.Text);
-            import.IsEnabled = idle && hasLibrary && archiveChoices.Any(row => row.Choice.IsChecked == true);
-            foreach (var row in archiveChoices)
-                row.Configure.IsEnabled = idle && hasLibrary;
-            open.IsEnabled = idle && imported != null;
-            cancel.Content = idle ? "Close" : "Cancel";
-        }
-
-        async Task RunAsync(Func<CancellationToken, Task> action)
-        {
-            using var token = new CancellationTokenSource();
-            active = token;
-            RefreshButtons();
-            try { await action(token.Token); }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
-                { status.Text = "Canceled. No new crate was added."; }
-            catch (Exception ex)
-                { status.Text = ex.Message; }
-            finally { active = null; RefreshButtons(); }
-        }
-
-        browse.Click += (_, _) =>
-        {
-            var picker = new OpenFolderDialog { Title = "Choose or create a shared local media library folder" };
-            if (picker.ShowDialog(view) == true) folder.Text = picker.FolderName;
-            RefreshButtons();
-        };
-        void ClearChoices()
-        {
-            archiveChoices.Clear();
-            choices.Children.Clear();
-            RefreshButtons();
-        }
-
-        url.TextChanged += (_, _) => ClearChoices();
-        find.Click += async (_, _) =>
-        {
-            ClearChoices();
-            string address = url.Text;
-            await RunAsync(async ct =>
-            {
-                status.Text = "Looking for ZIP links…";
-                Uri source = RemoteCrateImport.ParseAddress(address);
-                var links = await Task.Run(() => RemoteCrateImport.DiscoverAsync(source, ct), ct);
-                foreach (Uri link in links)
-                {
-                    string name = RemoteCrateImport.ArchiveDisplayName(link);
-                    var choice = new CheckBox { Content = name, Tag = link, IsChecked = true, VerticalAlignment = VerticalAlignment.Center };
-                    var configure = new Button
-                    {
-                        Content = "AutoClip…", Padding = new Thickness(8, 2, 8, 2),
-                        ToolTip = "Choose whether AutoClip follows this crate and which clips to omit."
-                    };
-                    configure.Click += (_, _) => EditAutoClipCrateOptions(view, name,
-                        Path.Combine(Path.GetFullPath(folder.Text), "Crates", RemoteCrateImport.ArchiveFolderName(link)));
-                    var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
-                    DockPanel.SetDock(configure, Dock.Right);
-                    row.Children.Add(configure);
-                    row.Children.Add(choice);
-                    choice.Checked += (_, _) => RefreshButtons();
-                    choice.Unchecked += (_, _) => RefreshButtons();
-                    archiveChoices.Add((choice, configure));
-                    choices.Children.Add(row);
-                }
-                status.Text = links.Count == 0
-                    ? "No ZIP links found on this page. Try pasting a direct ZIP URL."
-                    : $"Found {links.Count} ZIP archive(s). Choose a library folder and pull the ones you want.";
-            });
-        };
-        import.Click += async (_, _) =>
-        {
-            string destination = folder.Text;
-            Uri[] selected = archiveChoices
-                .Where(row => row.Choice.IsChecked == true).Select(row => (Uri)row.Choice.Tag).ToArray();
-            string address = url.Text;
-            await RunAsync(async ct =>
-            {
-                status.Text = "Preparing download…";
-                var progress = new Progress<string>(message => { if (active != null) status.Text = message; });
-                var result = await Task.Run(() => RemoteCrateImport.PullAsync(destination, selected, progress, ct,
-                    refreshMedia: (paths, retryLocked) => Dispatcher.InvokeAsync(
-                        () => RefreshCrateMedia(paths, retryLocked)).Task), ct);
-                imported = result.Folder;
-                int playlistAdded = RefreshSyncedCrates(selected.Select(archive =>
-                    Path.Combine(result.Folder, RemoteCrateImport.ArchiveFolderName(archive))));
-                bool remembered = SaveCrateLibraryPreferences(RemoteCrateImport.ParseAddress(address), destination);
-                status.Text = result.Skipped.Count == 0
-                    ? $"{result.Changed} file(s) added or updated. Library ready offline."
-                    : $"{result.Changed} updated, {result.Skipped.Count} skipped. If another app has a skipped file open, close it and pull again. First skipped: {result.Skipped[0]}";
-                if (playlistAdded > 0) status.Text += $" Added {playlistAdded} playlist item(s).";
-                if (!remembered) status.Text += " Couldn’t remember the source and folder.";
-            });
-        };
-        open.Click += (_, _) =>
-        {
-            if (imported == null) return;
-            try { Process.Start(new ProcessStartInfo(imported) { UseShellExecute = true }); }
-            catch (Exception ex) { status.Text = ex.Message; }
-        };
-        cancel.Click += (_, _) => { if (active == null) view.Close(); else active.Cancel(); };
-        view.Closing += (_, args) =>
-        {
-            if (active == null) return;
-            args.Cancel = true;
-            active.Cancel();
-        };
+        var view = new CrateLibraryWindow(this, CrateLibraryPreferencesPath);
         view.Closed += (_, _) => _remoteCrateWindow = null;
         _remoteCrateWindow = view;
         view.Show();
-        url.Focus();
     }
 }

@@ -1,13 +1,15 @@
 # Syncing remote crates into the media library
 
-1. In the LifeViz output window menu, choose **Sync Crates to Media Library…**.
-2. Paste a page such as `http://media-server:8000/show/`, or paste an individual ZIP link. Click **Find crates**.
-3. Choose or create one local media library folder. Select the ZIPs you want and click **Pull selected**.
-4. In the Scene Editor, select an AutoClip or MilkDrop layer and click **Choose Synced Crate…**. For other layer types, use **Open crate library** to find the media files.
+1. In the LifeViz output window menu, choose **Crate Library…**.
+2. Click **Add Host…** and paste a crate page or direct ZIP address. Give it a name or keep the hostname. The last address saved by earlier versions appears as your first host.
+3. Select a host in the sidebar, filter its listing, and check the crates you want. Choose a **Library Folder…** and click **Pull Selected**. All hosts share that local folder. **Downloaded** marks crates with local files.
+4. In the Scene Editor, select an AutoClip or MilkDrop layer and click **Choose Synced Crate…**. For other layer types, use **Open Folder** to find the media files.
+
+The library remembers each host’s last listing for offline browsing. Click **Refresh** for the current ZIPs. Removing a host leaves downloaded media on disk. Query strings stay in memory for the open window. Use **Edit…** to re-enter a signed address after reopening.
 
 ## Pull again to update scenes
 
-LifeViz remembers the last library folder and the source address without its query string. On a later pull, a crate at the same host and URL path goes into the same folder under `<library>/Crates/`, even if its query string or its position on the page changes. Matching clip paths are updated, identical files aren't rewritten, and newly added files appear alongside them. Files removed from a published ZIP stay in the library, since other scenes may still use them. Renamed clips do not automatically replace the old name.
+LifeViz remembers the local library folder and each saved address without its query string. On a later pull, a crate at the same host and URL path goes into the same folder under `<library>/Crates/`, even if its query string or its position on the page changes. Matching clip paths are updated, identical files aren't rewritten, and newly added files appear alongside them. Files removed from a published ZIP stay in the library, since other scenes may still use them. Renamed clips do not automatically replace the old name.
 
 The library is local and works offline. A re-pull reloads changed file layers and playing clips in the current scene, including a scene-bank slot. The scene stays loaded and the microphone keeps listening. A changed clip may briefly hold its previous frame or restart while its decoder warms up. Other scenes use the refreshed files the next time you load them.
 
@@ -15,7 +17,7 @@ If a different program keeps a Windows file lock, the old copy stays intact and 
 
 ## Play a synced crate in AutoClip
 
-Select an AutoClip layer and choose **AutoClip Settings → Choose Synced Crate…**. Pick a crate from the last media library you pulled to. The layer panel shows the crate videos. Check the ones you want to play, and select rows and use **Move Up** or **Move Down** to arrange them. Enable **Play files in list order** to use the displayed order. The scene saves each layer’s choices, and a re-pull adds new eligible videos below the existing list.
+Select an AutoClip layer and choose **AutoClip Settings → Choose Synced Crate…**. Pick a crate from the last media library you pulled to. The layer panel shows the crate videos. Check the ones you want to play. Drag a row or selected rows to the teal insertion line to arrange them. The playlist scrolls near its top and bottom edges, and **Esc** cancels a drag. **Move Up** and **Move Down** are also available. Enable **Play files in list order** to use the displayed order. The scene saves each layer’s choices, and a re-pull adds new eligible videos below the existing list.
 
 **Crate Options…** still manages shared omissions across layers. Those videos are hidden from linked playlists. **Use Manual Files** restores the layer’s previous manually selected files. A video already playing or prepared for the next transition can finish.
 
@@ -28,7 +30,7 @@ Crate links use the local folder and work offline. **Share…** packages the che
 ## Follow a crate from a manually selected clip
 
 1. Add one video from the crate's local folder to the AutoClip layer you want to follow it.
-2. In **Sync Crates to Media Library…**, click **Find crates**. Open **AutoClip…** beside the crate and enable **Also follow this crate in manual AutoClips**.
+2. In **Crate Library…**, select its host. Open **AutoClip…** beside the downloaded crate and enable **Also follow this crate in manual AutoClips**.
 3. Select any videos you want to omit, then click **Save**. Open the same options and deselect a video to restore it.
 
 Eligible videos already in the local crate folder become available immediately. New videos join the live AutoClip playlist after each re-pull. Any AutoClip with a video listed from that folder can follow it, including in a scene bank. A clip already playing or prepared for the next transition can finish. Uncheck **Also follow this crate in manual AutoClips** to return to the manually authored list.

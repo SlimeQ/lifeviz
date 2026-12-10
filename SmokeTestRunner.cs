@@ -211,6 +211,7 @@ internal static partial class SmokeTestRunner
                 "gpu-source" => RunGpuSourceCompositeSmokeTest(),
                 "source-reset" => RunSourceResetSmokeTest(),
                 "file-replacement" => RunFileReplacementSmokeTest(),
+                "crate-library" => RunCrateLibrarySmokeTest(smokeVideoPath),
                 "session-health" => RunSessionHealthSmokeTest(),
                 "gpu-render" => RunGpuPresentationSmokeTest(),
                 "profile-mainloop" => RunFrameProfileSmokeTest(),

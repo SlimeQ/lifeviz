@@ -16,6 +16,36 @@ try
     var links = await RemoteCrateImport.DiscoverAsync(page, default, http);
     Check(links.Select(RemoteCrateImport.ArchiveDisplayName).SequenceEqual(
         new[] { "show-dj-loops.zip", "show-milkdrop.zip", "broken.zip" }), "archive discovery and origin/path scoping");
+    string catalogPath = Path.Combine(root.FullName, "crate-library.json");
+    File.WriteAllText(catalogPath, System.Text.Json.JsonSerializer.Serialize(new { Url = page.AbsoluteUri, Folder = root.FullName }));
+    var catalog = CrateLibraryCatalog.Load(catalogPath);
+    Check(catalog.Hosts.Count == 1 && catalog.Folder == root.FullName && catalog.Hosts[0].Url == "http://media-server:8000/show/",
+        "migrate the last saved host and media folder");
+    var firstHost = catalog.RecordDiscovery(catalog.Hosts[0], links);
+    var secondAddress = RemoteCrateImport.ParseAddress("https://second.example.org/folder/board.zip?token=temporary");
+    var secondHost = catalog.SaveHost(null, "Second host", secondAddress);
+    secondHost = catalog.RecordDiscovery(secondHost, [secondAddress]);
+    try
+    {
+        catalog.SaveHost(null, "Duplicate", new Uri(firstHost.Url + "?latest=1"));
+        throw new Exception("expected duplicate host rejection");
+    }
+    catch (InvalidDataException) { }
+    catalog.SelectedHost = secondHost.Id;
+    catalog.Save(catalogPath);
+    string savedCatalog = File.ReadAllText(catalogPath);
+    Check(!savedCatalog.Contains("token=") && !savedCatalog.Contains("v=example"), "host and archive credentials are not written");
+    var reopened = CrateLibraryCatalog.Load(catalogPath);
+    Check(reopened.Hosts.Count == 2 && reopened.SelectedHost == secondHost.Id &&
+        reopened.Hosts[0].CachedArchives().Count() == 3 && reopened.Hosts[1].CachedArchives().Single().Host == "second.example.org",
+        "saved hosts, per-host listings, and selection survive offline reopen");
+    var renamed = reopened.SaveHost(reopened.Hosts[1], "Renamed", secondAddress);
+    Check(renamed.CachedArchives().Count() == 1, "renaming preserves discovery");
+    var edited = reopened.SaveHost(renamed, renamed.Name, RemoteCrateImport.ParseAddress("https://second.example.org/new/"));
+    Check(edited.Archives == null && !RemoteCrateImport.IsArchiveForSource(new Uri(edited.Url), secondAddress),
+        "changing a host address clears the old listing and keeps archive scope");
+    Console.WriteLine("Passed: legacy migration, independent host listings, cached browsing, and safe address persistence.");
+
     var direct = await RemoteCrateImport.DiscoverAsync(links[0], default, http);
     Check(direct.SequenceEqual([links[0]]), "direct URL");
     var first = await RemoteCrateImport.PullAsync(root.FullName, [links[0], links[1]], null, default, http);

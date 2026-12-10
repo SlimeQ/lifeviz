@@ -15,7 +15,7 @@ public partial class LayerEditorWindow
         var crates = _owner.ListSyncedCrates();
         if (crates.Count == 0)
         {
-            MessageBox.Show(this, "Pull a crate with Sync Crates to Media Library, then choose it here.",
+            MessageBox.Show(this, "Pull a crate in Crate Library, then choose it here.",
                 "Choose Synced Crate", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -112,10 +112,16 @@ public partial class LayerEditorWindow
 
         var ordered = GetPlaylistOrder(source.CratePlaylist, selected, direction);
         if (ordered.SequenceEqual(source.CratePlaylist)) return;
-        source.CratePlaylist = ordered;
-        foreach (var item in ordered.Where(selected.Contains)) list.SelectedItems.Add(item);
-        CommitCratePlaylist(source);
+        ApplyCrateOrder(list, source, ordered, ordered.Where(selected.Contains));
         list.ScrollIntoView(direction < 0 ? ordered.First(selected.Contains) : ordered.Last(selected.Contains));
+    }
+
+    private void ApplyCrateOrder(ListBox list, LayerEditorSource source, IReadOnlyList<CratePlaylistEntry> ordered,
+        IEnumerable<CratePlaylistEntry> selected)
+    {
+        source.CratePlaylist = ordered;
+        foreach (var item in selected) list.SelectedItems.Add(item);
+        CommitCratePlaylist(source);
     }
 
     private void CommitCratePlaylist(LayerEditorSource source)

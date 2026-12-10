@@ -123,7 +123,24 @@ public partial class LayerEditorWindow
                 throw new InvalidOperationException("The crate move control did not save the displayed order.");
             crateList.BringIntoView();
             UpdateLayout();
-            SaveSnapshot(Path.ChangeExtension(imagePath, "crate.png"));
+            var host = (Grid)crateList.Parent;
+            var bounds = Bounds((ListBoxItem)crateList.ItemContainerGenerator.ContainerFromIndex(1), host);
+            var drag = new CrateDrag(crateList, model, model.CratePlaylist, [model.CratePlaylist[0]], 0, 0);
+            var before = GetCrateDrop(drag, new Point(bounds.Left + 35, bounds.Top + 2));
+            var after = GetCrateDrop(drag, new Point(bounds.Left + 35, bounds.Bottom - 2));
+            if (before != null || after?.Index != 2 || after.Label != "After a.mp4")
+                throw new InvalidOperationException("The crate drop indicator did not resolve the row boundary.");
+            ShowCrateDrop(crateList, after);
+            var overlay = host.Children.OfType<Canvas>().Single();
+            if (!overlay.IsVisible) throw new InvalidOperationException("The crate insertion line was hidden.");
+            host.UpdateLayout();
+            SaveSnapshot(Path.ChangeExtension(imagePath, "crate-drag.png"));
+            ShowCrateDrop(crateList, null);
+            ApplyCrateDrop(drag, after);
+            if (overlay.IsVisible || model.AutoClipCrateEdits?.Order.SequenceEqual(["a.mp4", "b.mp4"]) != true ||
+                model.AutoClipCrateEdits.Omitted.SingleOrDefault() != "a.mp4")
+                throw new InvalidOperationException("The indicated crate drop did not save the order and checkbox state.");
+            ValidateCrateEdgeScrollForSmoke(model, crateList, crate);
 
             AutoClipUseManualFilesButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             UpdateLayout();
@@ -179,6 +196,43 @@ public partial class LayerEditorWindow
         root.UpdateLayout();
         if (scroll.VerticalOffset <= 0) throw new InvalidOperationException("Playback controls were unreachable by scrolling.");
         SaveSnapshot(Path.ChangeExtension(imagePath, "playback.png"));
+    }
+
+    private void ValidateCrateEdgeScrollForSmoke(LayerEditorSource model, ListBox list, string crate)
+    {
+        var playlist = model.CratePlaylist;
+        model.CratePlaylist = playlist.Concat(Enumerable.Range(1, 18).Select(i =>
+            new CratePlaylistEntry(Path.Combine(crate, $"clip-{i}.mp4"), $"clip-{i}.mp4", true))).ToArray();
+        UpdateLayout();
+        var viewport = FindVisualChildren<ScrollContentPresenter>(list).First();
+        var scroller = FindAncestor<ScrollViewer>(viewport)!;
+        var bounds = Bounds(viewport, (Grid)list.Parent);
+        var point = new Point(bounds.Left + 35, bounds.Bottom - 2);
+        var drag = new CrateDrag(list, model, model.CratePlaylist, [model.CratePlaylist[0]], 0, 0);
+        double offset = scroller.VerticalOffset;
+        _crateDrag = drag;
+        _crateHover = point;
+        try
+        {
+            if (!RefreshCrateHover(drag, point) || _crateScrollTimer?.IsEnabled != true)
+                throw new InvalidOperationException("Dragging near the playlist edge did not schedule scrolling.");
+
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
+            long deadline = Environment.TickCount64 + 2500;
+            timer.Tick += (_, _) => frame.Continue = scroller.VerticalOffset < offset + 42 && Environment.TickCount64 < deadline;
+            timer.Start();
+            try { System.Windows.Threading.Dispatcher.PushFrame(frame); }
+            finally { timer.Stop(); }
+            if (scroller.VerticalOffset < offset + 42 || GetCrateDrop(drag, point) is not { Index: > 4 })
+                throw new InvalidOperationException("The stationary drag did not scroll to a new insertion point.");
+        }
+        finally
+        {
+            ClearCrateHover();
+            _crateDrag = null;
+            model.CratePlaylist = playlist;
+        }
     }
 
     private void ValidateAutoClipMultiSelectionForSmoke(LayerEditorSource model)

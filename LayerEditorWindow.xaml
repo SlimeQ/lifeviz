@@ -598,6 +598,7 @@
                 </StackPanel>
             </Border>
         </DataTemplate>
+        <SolidColorBrush x:Key="DragInsertionBrush" Color="#72C9B9" />
         <DataTemplate x:Key="SyncedCratePlaylistTemplate">
             <StackPanel Margin="0,0,0,8">
                 <DockPanel Margin="0,0,0,6">
@@ -610,22 +611,36 @@
                     <TextBlock Text="{Binding CrateLabel, StringFormat='Synced crate · {0}'}"
                                ToolTip="{Binding CrateFolder}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 </DockPanel>
-                <ListBox x:Name="CratePlaylistList" ItemsSource="{Binding CratePlaylist}" SelectionMode="Extended"
-                         AutomationProperties.Name="Synced crate playlist" Height="164" Background="#151515"
-                         Foreground="#E8E8E8" BorderBrush="#404040" HorizontalContentAlignment="Stretch"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <DockPanel Margin="4,2">
-                                <CheckBox DockPanel.Dock="Left" Width="22" VerticalAlignment="Center"
-                                          IsChecked="{Binding Enabled, Mode=OneWay}" Click="CratePlaylistToggle_Click"
-                                          AutomationProperties.Name="{Binding RelativePath}" />
-                                <TextBlock Text="{Binding RelativePath}" TextTrimming="CharacterEllipsis"
-                                           ToolTip="{Binding RelativePath}" VerticalAlignment="Center" />
-                            </DockPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+                <Grid ClipToBounds="True">
+                    <ListBox x:Name="CratePlaylistList" ItemsSource="{Binding CratePlaylist}" SelectionMode="Extended"
+                             AutomationProperties.Name="Synced crate playlist" Height="164" Background="#151515"
+                             Foreground="#E8E8E8" BorderBrush="#404040" HorizontalContentAlignment="Stretch"
+                             AllowDrop="True" PreviewMouseLeftButtonDown="CratePlaylist_DragStart"
+                             PreviewMouseLeftButtonUp="CratePlaylist_ClearCandidate" MouseLeave="CratePlaylist_ClearCandidate"
+                             PreviewMouseMove="CratePlaylist_DragMove" DragEnter="CratePlaylist_DragOver"
+                             DragOver="CratePlaylist_DragOver" DragLeave="CratePlaylist_DragLeave" Drop="CratePlaylist_Drop"
+                             ScrollViewer.ScrollChanged="CratePlaylist_ScrollChanged" ScrollViewer.CanContentScroll="True"
+                             VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="4,2">
+                                    <CheckBox DockPanel.Dock="Left" Width="22" VerticalAlignment="Center"
+                                              IsChecked="{Binding Enabled, Mode=OneWay}" Click="CratePlaylistToggle_Click"
+                                              AutomationProperties.Name="{Binding RelativePath}" />
+                                    <TextBlock Text="{Binding RelativePath}" TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding RelativePath}" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <Canvas Visibility="Collapsed" IsHitTestVisible="False">
+                        <Border Height="2" Background="{StaticResource DragInsertionBrush}" CornerRadius="1" />
+                        <Border Background="#174743" BorderBrush="{StaticResource DragInsertionBrush}" BorderThickness="1"
+                                CornerRadius="3" Padding="5,1">
+                            <TextBlock Foreground="#F1FFFC" FontSize="11" TextTrimming="CharacterEllipsis" />
+                        </Border>
+                    </Canvas>
+                </Grid>
                 <TextBlock Text="No eligible files in this crate." Foreground="#AFAFAF" Margin="0,4,0,0">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
@@ -864,7 +879,7 @@
                             <Canvas x:Name="SceneTreeDropOverlay" IsHitTestVisible="False" Visibility="Collapsed">
                                 <Border x:Name="SceneTreeDropGroup" BorderBrush="#72C9B9" BorderThickness="2"
                                         Background="#2872C9B9" CornerRadius="4" />
-                                <Border x:Name="SceneTreeDropLine" Background="#72C9B9" CornerRadius="1" />
+                                <Border x:Name="SceneTreeDropLine" Background="{StaticResource DragInsertionBrush}" CornerRadius="1" />
                                 <Border x:Name="SceneTreeDropLabel" Background="#174743" BorderBrush="#72C9B9"
                                         BorderThickness="1" CornerRadius="3" Padding="5,1">
                                     <TextBlock x:Name="SceneTreeDropLabelText" Foreground="#F1FFFC" FontSize="11"
@@ -1463,7 +1478,7 @@
                                                     <WrapPanel Margin="0,0,0,8">
                                                         <Button Content="Add Videos..." Click="AutoClipAddVideos_Click" />
                                                         <Button Content="Select All" Click="AutoClipSelectAll_Click" />
-                                                        <Button x:Name="AutoClipRemoveFilesButton" Content="Remove Selected" Click="AutoClipRemoveVideo_Click" IsEnabled="False" ToolTip="Remove selected entries from this AutoClip. To omit videos from a followed crate, use its AutoClip options in Sync Crates to Media Library." />
+                                                        <Button x:Name="AutoClipRemoveFilesButton" Content="Remove Selected" Click="AutoClipRemoveVideo_Click" IsEnabled="False" ToolTip="Remove selected entries from this AutoClip. To omit videos from a followed crate, use its AutoClip options in Crate Library." />
                                                         <Button x:Name="AutoClipMoveFilesUpButton" Content="Move Up" Click="AutoClipMoveUp_Click" IsEnabled="False" ToolTip="Alt+Up" />
                                                         <Button x:Name="AutoClipMoveFilesDownButton" Content="Move Down" Click="AutoClipMoveDown_Click" IsEnabled="False" ToolTip="Alt+Down" />
                                                         <Button x:Name="AutoClipMoveFilesTopButton" Content="Move to Top" Click="AutoClipMoveTop_Click" IsEnabled="False" ToolTip="Alt+Home" />

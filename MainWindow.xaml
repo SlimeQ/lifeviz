@@ -106,7 +106,7 @@
                 </MenuItem>
                 <MenuItem x:Name="OpenLayerEditorMenuItem" Header="Scene Editor..."
                           Click="OpenLayerEditor_Click" />
-                <MenuItem Header="Sync Crates to Media Library..."
+                <MenuItem Header="Crate Library…"
                           Click="ImportRemoteCrates_Click" />
                 <MenuItem x:Name="OpenSceneBankMenuItem" Header="Scene Banks..."
                           Click="OpenSceneBank_Click" />
