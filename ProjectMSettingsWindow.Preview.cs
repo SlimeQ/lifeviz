@@ -16,7 +16,7 @@ internal sealed partial class ProjectMSettingsWindow
     private readonly TextBlock _previewName = new() { Text = "Select a preset in either list", TextWrapping = TextWrapping.Wrap, MaxHeight = 80 };
     private readonly TextBlock _previewStatus = new() { TextWrapping = TextWrapping.Wrap };
     private readonly CheckBox _previewDemo = new() { Content = "Use demo audio", IsChecked = true, Foreground = Brushes.WhiteSmoke, Margin = new Thickness(0, 8, 0, 8) };
-    private readonly CheckBox _previewPaused = new() { Content = "Pause preview", Foreground = Brushes.WhiteSmoke, Margin = new Thickness(0, 0, 0, 8) };
+    private readonly CheckBox _previewPaused = new() { Content = "Pause preview", IsChecked = true, Foreground = Brushes.WhiteSmoke, Margin = new Thickness(0, 0, 0, 8) };
     private readonly DispatcherTimer _previewTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1.0 / 15) };
     private readonly Stopwatch _previewClock = Stopwatch.StartNew();
     private readonly float[] _previewPcm = new float[1024];
@@ -46,7 +46,7 @@ internal sealed partial class ProjectMSettingsWindow
         panel.Children.Add(_previewStatus);
         panel.Children.Add(new TextBlock
         {
-            Text = "Preview only. Add Selected puts a library preset in your playlist. Demo audio drives the visuals without playing sound.",
+            Text = "Preview starts paused to leave the live output more headroom. Uncheck Pause preview to audition. Demo audio drives the visuals without playing sound.",
             TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray, Margin = new Thickness(0, 12, 0, 0)
         });
         _library.SelectionChanged += PreviewSelectionChanged;
@@ -91,7 +91,7 @@ internal sealed partial class ProjectMSettingsWindow
         if (_previewClosed || _previewPath == null || _previewFailed) return;
         if (_previewPaused.IsChecked == true || WindowState == WindowState.Minimized)
         {
-            _previewStatus.Text = "Preview paused";
+            if (_previewStatus.Text != "Preview paused") _previewStatus.Text = "Preview paused";
             return;
         }
         // Avoid compiling every intermediate preset while arrowing through a list.

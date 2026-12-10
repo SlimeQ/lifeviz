@@ -1,5 +1,7 @@
 # Rendering Pipeline
 
+The MilkDrop preset picker starts paused. Browsing presets in this state does not start a preview worker or submit preview frames. Unpause to audition on a separate worker that still shares GPU resources with the live output.
+
 ## Live scene bank switches
 
 Launch parses the bank and its scene exports into memory. A switch prepares the incoming source stack before replacing the live stack. Failed source preparation keeps the active scene in place. Runtime media starts on demand, so a decoder or camera can take time to deliver its first frame. File, camera, and window sessions that the two scenes share are reused. The switch releases outgoing sessions and detaches the presentation surface from the old simulation textures before disposing displaced GPU engines.

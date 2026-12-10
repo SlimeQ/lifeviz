@@ -21,7 +21,8 @@ playlist; **Remove**, **Move Up** and **Move Down** edit that list. These contro
 do not delete files. **Import .milk Files...** references additional local files;
 keep their textures beside them or in a sibling `textures` directory.
 
-Select a preset in either list to see its animated **Preset preview**. With a
+The picker starts paused so browsing does not launch an extra renderer. Uncheck
+**Pause preview** to see the animated **Preset preview** for your selection. With a
 multi-selection, the most recently selected entry is auditioned. The preview
 works in live and draft editing and has its own renderer; browsing never changes
 the playing layer, adds a preset, or saves settings. **Use demo audio** supplies
@@ -158,8 +159,8 @@ Because of the renderer pair, expect roughly twice projectM's memory per layer
 each preset change froze the window for up to two seconds, which with busy scenes
 or the preset preview open left too little time for input and Windows reported
 LifeViz as not responding. The preset preview in **Presets & Playback** uses its
-own render thread the same way, so auditioning presets never stalls the dialog or
-the output behind it. Offline bakes still wait for each preset load and frame, so
+own render thread, but it still shares GPU time with
+the live output. Leave it paused while performing. Offline bakes still wait for each preset load and frame, so
 exported frames stay tied to the fixed frame clock.
 
 Windows x64 and an OpenGL 3.3 graphics driver are required. Profiling runs
