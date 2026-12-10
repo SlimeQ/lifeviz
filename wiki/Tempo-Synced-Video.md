@@ -46,7 +46,7 @@ The menu shows current use. The setting is saved with the scene.
 
 - **Cached:** a loop is decoded once, in the background, into BGRA frames at the layer's output size. Any frame can then be shown instantly, and no decoder runs afterwards.
   - Fills run at most two at a time. Fills for a loop that is playing now run before prefetches.
-  - A synced AutoClip prefetches every file in its list, so after one pass through the cache nothing decodes at all.
+  - A synced AutoClip offers its list for prewarming, but only loops that fit in spare cache space are admitted. Prewarming never evicts a resident loop or makes an existing clip more recent. Playback can still evict older entries on demand, and a rotation larger than the cache can still need repeat decodes.
   - Frames are usable as soon as they are decoded, even while the rest of the loop is still filling.
   - Least-recently-used loops are evicted to stay within the budget, and shrinking the budget evicts immediately.
   - A loop that would not fit is never cached.

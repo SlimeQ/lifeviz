@@ -1405,12 +1405,15 @@ internal sealed partial class FileCaptureService
             {
                 if (Entries.TryGetValue(key, out Entry? existing) && !existing.IsFailed)
                 {
-                    existing.LastUse = Interlocked.Increment(ref _useCounter);
-                    if (!prefetch && existing.Node.List == PrefetchQueue)
+                    if (!prefetch)
                     {
-                        // Promote: someone is waiting for this loop now.
-                        PrefetchQueue.Remove(existing.Node);
-                        DemandQueue.AddLast(existing.Node);
+                        Touch(existing);
+                        if (existing.Node.List == PrefetchQueue)
+                        {
+                            // Promote: someone is waiting for this loop now.
+                            PrefetchQueue.Remove(existing.Node);
+                            DemandQueue.AddLast(existing.Node);
+                        }
                     }
 
                     return existing;
@@ -1422,15 +1425,18 @@ internal sealed partial class FileCaptureService
                     return null;
                 }
 
-                if (!EvictToFitNoLock(bytes, protect: null))
+                // Prewarming is opportunistic. Queue priority alone cannot prevent
+                // a speculative reservation from evicting a ready playback loop.
+                if (prefetch ? bytes > _budgetBytes - _usedBytes : !EvictToFitNoLock(bytes, protect: null))
                 {
                     return null;
                 }
 
-                var entry = new Entry(key, expectedFrames, decodeArguments, bytes)
+                var entry = new Entry(key, expectedFrames, decodeArguments, bytes);
+                if (!prefetch)
                 {
-                    LastUse = Interlocked.Increment(ref _useCounter)
-                };
+                    Touch(entry);
+                }
                 Entries[key] = entry;
                 _usedBytes += bytes;
                 (prefetch ? PrefetchQueue : DemandQueue).AddLast(entry.Node);
