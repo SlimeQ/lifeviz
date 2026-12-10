@@ -9,6 +9,7 @@ namespace lifeviz;
 internal sealed class AutoClipCrateLibrary(string settingsPath)
 {
     internal sealed record Options(bool Follow, string[] Omitted);
+    internal sealed record SyncedCrate(string Folder, string Label);
     private static readonly StringComparer PathComparer = StringComparer.OrdinalIgnoreCase;
     private readonly Dictionary<string, string[]> _clips = new(PathComparer);
     private Dictionary<string, Options>? _options;
@@ -88,6 +89,51 @@ internal sealed class AutoClipCrateLibrary(string settingsPath)
             Logger.Warn($"Could not list AutoClip crate clips in '{folder}': {ex.Message}");
             return [];
         }
+    }
+
+    internal static IReadOnlyList<SyncedCrate> ListSyncedCrates(string? libraryFolder)
+    {
+        if (string.IsNullOrWhiteSpace(libraryFolder) || !Path.IsPathFullyQualified(libraryFolder)) return [];
+        var root = Path.Combine(libraryFolder, "Crates");
+        try
+        {
+            if (!Directory.Exists(root) || (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) return [];
+            var folders = Directory.EnumerateDirectories(root, "*", new EnumerationOptions
+            {
+                IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint
+            }).Where(IsSyncedCrateFolder);
+            return folders.GroupBy(GetCrateLabel, PathComparer)
+                .SelectMany(group => group.Select(folder => new SyncedCrate(folder, group.Count() == 1
+                    ? group.Key
+                    : $"{group.Key} ({Path.GetFileName(folder)[^16..^10]})")))
+                .OrderBy(crate => crate.Label, PathComparer).ToArray();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Logger.Warn($"Could not list synced crates in '{root}': {ex.Message}");
+            return [];
+        }
+    }
+
+    internal static string GetCrateLabel(string folder) =>
+        IsSyncedCrateFolder(folder) ? Path.GetFileName(folder)[..^17] : Path.GetFileName(folder);
+
+    private static bool IsSyncedCrateFolder(string folder)
+    {
+        string name = Path.GetFileName(folder);
+        return Path.IsPathFullyQualified(folder) && name.Length > 17 && name[^17] == '-' &&
+            name[^16..].All(Uri.IsHexDigit) &&
+            PathComparer.Equals(Path.GetFileName(Path.GetDirectoryName(folder)), "Crates");
+    }
+
+    internal IReadOnlyList<string> ResolveCrate(string folder, IReadOnlyList<string> previous)
+    {
+        if (!IsSyncedCrateFolder(folder)) return [];
+
+        var omitted = (GetOptions(folder).Omitted ?? []).ToHashSet(PathComparer);
+        var clips = GetClips(folder).Where(path => !omitted.Contains(Path.GetRelativePath(folder, path))).ToArray();
+        var available = clips.ToHashSet(PathComparer);
+        return previous.Where(available.Contains).Concat(clips).Distinct(PathComparer).ToArray();
     }
 
     internal IReadOnlyList<string> Resolve(

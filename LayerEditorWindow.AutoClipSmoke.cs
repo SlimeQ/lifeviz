@@ -88,6 +88,19 @@ public partial class LayerEditorWindow
             if (model.FilePaths[0] != first) throw new InvalidOperationException("Playlist reorder did not restore order.");
         }
         ValidateAutoClipMultiSelectionForSmoke(model);
+        var manual = model.AutoClipVideoPaths.ToArray();
+        string crate = Path.Combine(Path.GetTempPath(), "Crates", "DJ-set-0123456789abcdef");
+        if (!AutoClipChooseCrateButton.IsVisible || AutoClipUseManualFilesButton.IsVisible)
+            throw new InvalidOperationException("Manual mode did not offer the crate picker.");
+        SetAutoClipCrate(model, crate);
+        UpdateLayout();
+        if (AutoClipManualFiles.IsVisible || !AutoClipUseManualFilesButton.IsVisible ||
+            model.AutoClipCrateLabel != "DJ-set" || !model.AutoClipVideoPaths.SequenceEqual(manual))
+            throw new InvalidOperationException("Crate mode did not replace the manual file controls.");
+        AutoClipUseManualFilesButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        UpdateLayout();
+        if (!AutoClipManualFiles.IsVisible || model.UsesAutoClipCrate || !model.AutoClipVideoPaths.SequenceEqual(manual))
+            throw new InvalidOperationException("Use Manual Files did not restore the authored playlist.");
         UpdateAudioMonitor();
         if (!MonitorTempoText.Text.EndsWith(" BPM", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(MonitorTempoState.Text) ||
             MonitorInputText.Visibility != Visibility.Visible)

@@ -9307,18 +9307,22 @@ public partial class MainWindow : Window
                 return;
             }
 
-            if (!FileCaptureService.TryNormalizeAutoClipPaths(paths, out var normalizedPaths, out var error))
+            if (source.AutoClipCrateFolder == null)
             {
-                MessageBox.Show(this, error ?? "Could not update AutoClip.", "AutoClip Error", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                if (!FileCaptureService.TryNormalizeAutoClipPaths(paths, out var normalizedPaths, out var error))
+                {
+                    MessageBox.Show(this, error ?? "Could not update AutoClip.", "AutoClip Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                source.FilePaths.Clear();
+                source.FilePaths.AddRange(normalizedPaths);
             }
 
             source.AutoClipMinClipSeconds = Math.Min(minClipSeconds, maxClipSeconds);
             source.AutoClipMaxClipSeconds = Math.Max(minClipSeconds, maxClipSeconds);
             source.AutoClipMinDelaySeconds = Math.Min(minDelaySeconds, maxDelaySeconds);
             source.AutoClipMaxDelaySeconds = Math.Max(minDelaySeconds, maxDelaySeconds);
-            source.FilePaths.Clear();
-            source.FilePaths.AddRange(normalizedPaths);
             UpdateAutoClipCrateFiles(source);
             ApplyAutoClipPlaybackOptions(source);
             SyncAutoClipVideoOverrides(source, videoOverrides);
@@ -20810,6 +20814,7 @@ public partial class MainWindow : Window
                 AutoClipMaxDelaySeconds = source.AutoClipMaxDelaySeconds,
                 AutoClipFadeSeconds = source.AutoClipFadeSeconds,
                 AutoClipLoopSelectedFile = source.AutoClipLoopSelectedFile,
+                AutoClipCrateFolder = source.AutoClipCrateFolder,
                 TempoSyncEnabled = source.TempoSyncEnabled,
                 TempoLoopBpm = source.TempoLoopBpm,
                 AutoClipVideoOverrides = source.AutoClipVideoOverrides.Select(pair => new AppConfig.AutoClipVideoOverrideConfig
@@ -20985,6 +20990,7 @@ public partial class MainWindow : Window
                 AutoClipMaxDelaySeconds = source.AutoClipMaxDelaySeconds,
                 AutoClipFadeSeconds = source.AutoClipFadeSeconds,
                 AutoClipLoopSelectedFile = source.AutoClipLoopSelectedFile,
+                AutoClipCrateFolder = source.AutoClipCrateFolder,
                 SupportsTempoSync = SupportsTempoSync(source),
                 TempoSyncEnabled = source.TempoSyncEnabled,
                 TempoLoopBpm = source.TempoLoopBpm,
@@ -21263,7 +21269,7 @@ public partial class MainWindow : Window
                     ? model.AutoClipVideoPaths
                     : model.FilePaths;
                 if (_fileCapture.TryCreateAutoClip(
-                        paths,
+                        model.UsesAutoClipCrate ? [] : paths,
                         model.AutoClipMinClipSeconds,
                         model.AutoClipMaxClipSeconds,
                         model.AutoClipMinDelaySeconds,
@@ -21383,9 +21389,12 @@ public partial class MainWindow : Window
             source.AutoClipMaxDelaySeconds = Math.Max(model.AutoClipMinDelaySeconds, model.AutoClipMaxDelaySeconds);
             source.AutoClipFadeSeconds = Math.Clamp(model.AutoClipFadeSeconds, 0, 10);
             source.AutoClipLoopSelectedFile = model.AutoClipLoopSelectedFile;
+            var crateFolder = model.UsesAutoClipCrate ? model.AutoClipCrateFolder : null;
+            bool crateChanged = !string.Equals(source.AutoClipCrateFolder, crateFolder, StringComparison.OrdinalIgnoreCase);
+            source.AutoClipCrateFolder = crateFolder;
             source.FilePaths.Clear();
             source.FilePaths.AddRange(paths);
-            UpdateAutoClipCrateFiles(source);
+            UpdateAutoClipCrateFiles(source, resetSequence: crateChanged);
             source.AutoClip.SetLoopSelectedFile(source.AutoClipLoopSelectedFile);
             ApplyAutoClipPlaybackOptions(source);
             SyncAutoClipVideoOverrides(source, model.AutoClipVideoOverrides);
@@ -21695,7 +21704,7 @@ public partial class MainWindow : Window
 
                 case CaptureSource.SourceType.AutoClip:
                     if (_fileCapture.TryCreateAutoClip(
-                            config.FilePaths,
+                            string.IsNullOrWhiteSpace(config.AutoClipCrateFolder) ? config.FilePaths : [],
                             config.AutoClipMinClipSeconds,
                             config.AutoClipMaxClipSeconds,
                             config.AutoClipMinDelaySeconds,
@@ -21774,6 +21783,12 @@ public partial class MainWindow : Window
         ApplyAutoClipPlaybackOptions(source);
         if (source.Type == CaptureSource.SourceType.AutoClip)
         {
+            source.AutoClipCrateFolder = string.IsNullOrWhiteSpace(config.AutoClipCrateFolder) ? null : config.AutoClipCrateFolder;
+            if (source.AutoClipCrateFolder != null)
+            {
+                source.FilePaths.Clear();
+                source.FilePaths.AddRange(config.FilePaths ?? []);
+            }
             UpdateAutoClipCrateFiles(source);
             SyncAutoClipVideoOverrides(source, config.AutoClipVideoOverrides);
         }
@@ -21983,6 +21998,7 @@ public partial class MainWindow : Window
             public double AutoClipMaxDelaySeconds { get; set; }
             public double AutoClipFadeSeconds { get; set; }
             public bool AutoClipLoopSelectedFile { get; set; }
+            public string? AutoClipCrateFolder { get; set; }
             public bool TempoSyncEnabled { get; set; }
             public double TempoLoopBpm { get; set; }
             public List<AutoClipVideoOverrideConfig> AutoClipVideoOverrides { get; set; } = new();
@@ -22214,6 +22230,7 @@ public partial class MainWindow : Window
         public double AutoClipMaxDelaySeconds { get; set; }
         public double AutoClipFadeSeconds { get; set; }
         public bool AutoClipLoopSelectedFile { get; set; }
+        public string? AutoClipCrateFolder { get; set; }
         public bool TempoSyncEnabled { get; set; }
         public double TempoLoopBpm { get; set; }
         public bool Mirror { get; set; }

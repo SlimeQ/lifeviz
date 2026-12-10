@@ -297,7 +297,8 @@ public partial class MainWindow
 
         void CheckCrateFollowing(string fixture, string unrelated)
         {
-            string folder = Path.Combine(directory, "Crates", "test-crate");
+            string folder = Path.Combine(directory, "Crates",
+                RemoteCrateImport.ArchiveFolderName(new Uri("https://example.com/DJ-set.zip")));
             string nested = Directory.CreateDirectory(Path.Combine(folder, "set")).FullName;
             string seed = Path.Combine(folder, "a-seed.mp4");
             string firstExtra = Path.Combine(folder, "z-extra.mp4");
@@ -352,6 +353,52 @@ public partial class MainWindow
                 _autoClipCrates.SaveOptions(folder, new(false, [relative]));
                 Require(RefreshAutoClipCrates([folder]) == 0 && following.Paths.SequenceEqual([seed]),
                     "Turning crate following off did not restore the authored list.");
+
+                string startEmpty = Path.Combine(directory, "Crates",
+                    RemoteCrateImport.ArchiveFolderName(new Uri("https://example.com/Empty-set.zip")));
+                Directory.CreateDirectory(startEmpty);
+                Directory.CreateDirectory(Path.Combine(directory, "Crates", ".pull-in-progress"));
+                var available = AutoClipCrateLibrary.ListSyncedCrates(directory);
+                Require(available.Select(crate => crate.Label).SequenceEqual(["DJ-set", "Empty-set"]),
+                    "The local crate picker omitted synced crates or included a staging folder.");
+
+                SetAutoClipCrateFromEditor(unlinked.Id, folder);
+                Require(other.Paths.SequenceEqual([seed, newClip, firstExtra]) && unlinked.FilePaths.SequenceEqual([unrelated]),
+                    "A direct crate choice needed a seed, ignored omissions, or replaced saved manual files.");
+                var project = LayerConfigFile.FromEditorSources(BuildLayerEditorSources([unlinked], null), [], GetProjectSettingsForEditor());
+                var fromJson = LayerConfigFile.Parse(JsonSerializer.Serialize(project)).ToEditorSources();
+                var restored = BuildSourcesFromEditor(fromJson, new Dictionary<Guid, CaptureSource>(), new HashSet<Guid>(), [], [])
+                    .Single(source => source.Type == CaptureSource.SourceType.AutoClip);
+                var autosaved = new List<CaptureSource>();
+                try
+                {
+                    var saved = BuildSourceConfigs([unlinked]).Single();
+                    RestoreSourceList([JsonSerializer.Deserialize<AppConfig.SourceConfig>(JsonSerializer.Serialize(saved))!], autosaved, [], []);
+                    Require(restored.AutoClipCrateFolder == folder && restored.AutoClip!.Paths.SequenceEqual(other.Paths) &&
+                        restored.FilePaths.SequenceEqual([unrelated]) && autosaved.Single().AutoClip!.Paths.SequenceEqual(other.Paths) &&
+                        autosaved[0].FilePaths.SequenceEqual([unrelated]), "A synced crate did not survive scene or autosave restore.");
+
+                    var package = ScenePackage.CreatePlan(project, resolveAutoClipCrate: GetSyncedAutoClipFiles);
+                    var packagedClip = package.Scene.Sources.Single(source => source.Type == nameof(LayerEditorSourceKind.AutoClip));
+                    Require(packagedClip.AutoClipCrateFolder == null && packagedClip.FilePaths.Count == other.Paths.Count &&
+                        package.Media.Select(file => file.SourcePath).SequenceEqual(other.Paths) &&
+                        project.Sources.Any(source => source.AutoClipCrateFolder == folder), "Share did not snapshot just the eligible crate clips.");
+                }
+                finally
+                {
+                    restored.DisposeAutoClip();
+                    foreach (var layer in autosaved) layer.DisposeAutoClip();
+                }
+
+                SetAutoClipCrateFromEditor(unlinked.Id, startEmpty);
+                Require(other.Paths.Count == 0, "An empty crate fell back to the manual files.");
+                string firstPull = Path.Combine(startEmpty, "first.mp4");
+                File.Copy(fixture, firstPull);
+                Require(RefreshAutoClipCrates([startEmpty]) == 1 && other.Paths.SequenceEqual([firstPull]),
+                    "A linked crate did not pick up its first video on re-pull.");
+                SetAutoClipCrateFromEditor(unlinked.Id, null);
+                Require(other.Paths.SequenceEqual([unrelated]) && unlinked.FilePaths.SequenceEqual([unrelated]),
+                    "Switching back to manual files lost the original playlist.");
             }
             finally
             {

@@ -19,14 +19,23 @@ public partial class MainWindow
     private AutoClipCrateLibrary AutoClipCrates => _autoClipCrates ??= new AutoClipCrateLibrary(
         Path.Combine(Path.GetDirectoryName(CrateLibraryPreferencesPath)!, "crate-autoclip.json"));
 
-    private int UpdateAutoClipCrateFiles(CaptureSource source)
+    private int UpdateAutoClipCrateFiles(CaptureSource source, bool resetSequence = false)
     {
         var session = source.AutoClip!;
         var previous = session.Paths;
-        var paths = AutoClipCrates.Resolve(source.FilePaths, previous);
+        var paths = source.AutoClipCrateFolder is { } folder
+            ? AutoClipCrates.ResolveCrate(folder, resetSequence ? [] : previous)
+            : AutoClipCrates.Resolve(source.FilePaths, previous);
         session.UpdateSettings(paths, source.AutoClipMinClipSeconds, source.AutoClipMaxClipSeconds,
             source.AutoClipMinDelaySeconds, source.AutoClipMaxDelaySeconds);
         source.SetDisplayName(session.DisplayName);
+        if (resetSequence)
+        {
+            session.ResetSequence();
+            source.LastFrame = null;
+            source.HasError = false;
+            source.MissedFrames = 0;
+        }
 
         var alreadyAvailable = previous.ToHashSet(StringComparer.OrdinalIgnoreCase);
         return paths.Count(path => !alreadyAvailable.Contains(path));
@@ -45,7 +54,31 @@ public partial class MainWindow
         return added;
     }
 
-    private void EditAutoClipCrateOptions(Window owner, string crateName, string folder)
+    internal IReadOnlyList<AutoClipCrateLibrary.SyncedCrate> ListSyncedAutoClipCrates() =>
+        AutoClipCrateLibrary.ListSyncedCrates(ReadCrateLibraryPreferences()?.Folder);
+
+    internal IReadOnlyList<string> GetSyncedAutoClipFiles(string folder) => AutoClipCrates.ResolveCrate(folder, []);
+
+    internal void SetAutoClipCrateFromEditor(Guid sourceId, string? folder)
+    {
+        RunWithoutLayerEditorRefresh(() =>
+        {
+            if (FindSourceById(sourceId) is not { AutoClip: not null } source ||
+                string.Equals(source.AutoClipCrateFolder, folder, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            source.AutoClipCrateFolder = folder;
+            if (folder != null) AutoClipCrates.Invalidate(folder);
+            UpdateAutoClipCrateFiles(source, resetSequence: true);
+            ApplySourceVideoAudioState(source);
+            UpdatePrimaryAspectIfNeeded();
+            RenderFrame();
+            SaveConfig();
+            RebuildSourcesMenu();
+        });
+    }
+
+    internal void EditAutoClipCrateOptions(Window owner, string crateName, string folder)
     {
         var library = AutoClipCrates;
         library.Invalidate(folder);
@@ -60,13 +93,13 @@ public partial class MainWindow
         var header = new StackPanel();
         var follow = new CheckBox
         {
-            Content = "Follow this crate in AutoClip", IsChecked = current.Follow,
+            Content = "Also follow this crate in manual AutoClips", IsChecked = current.Follow,
             Margin = new Thickness(0, 0, 0, 8)
         };
         header.Children.Add(follow);
         header.Children.Add(new TextBlock
         {
-            Text = "AutoClips that already list a video from this crate will pick up the rest and get new clips after each pull.",
+            Text = "This setting adds new clips to manual AutoClips that already list a video from the crate. AutoClips linked directly to this crate always pick up eligible clips after a pull.",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12)
         });
         var clipList = new ListBox { SelectionMode = SelectionMode.Multiple };

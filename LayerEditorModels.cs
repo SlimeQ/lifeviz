@@ -707,6 +707,24 @@ internal sealed class LayerEditorSource : LayerEditorNotify
     }
 
     public List<string> FilePaths { get; } = new();
+    private string? _autoClipCrateFolder;
+    public string? AutoClipCrateFolder
+    {
+        get => _autoClipCrateFolder;
+        set
+        {
+            if (!SetField(ref _autoClipCrateFolder, value)) return;
+            OnPropertyChanged(nameof(UsesAutoClipCrate));
+            OnPropertyChanged(nameof(AutoClipCrateLabel));
+            OnPropertyChanged(nameof(Details));
+        }
+    }
+
+    public bool UsesAutoClipCrate => !string.IsNullOrWhiteSpace(AutoClipCrateFolder);
+    public string AutoClipCrateLabel => UsesAutoClipCrate
+        ? AutoClipCrateLibrary.GetCrateLabel(AutoClipCrateFolder!)
+        : string.Empty;
+
     public ObservableCollection<string> AutoClipVideoPaths { get; } = new();
     public ObservableCollection<LayerEditorAutoClipVideoOverride> AutoClipVideoOverrides { get; } = new();
 
@@ -1143,6 +1161,7 @@ internal sealed class LayerEditorSource : LayerEditorNotify
         LayerEditorSourceKind.Youtube => string.IsNullOrWhiteSpace(FilePath) ? "YouTube source" : FilePath,
         LayerEditorSourceKind.MoviePlaylist => $"{MoviePlaylist.Movies.Count} movies · loops in order",
         LayerEditorSourceKind.VideoSequence => FilePaths.Count > 0 ? $"{FilePaths.Count} files" : "Video sequence",
+        LayerEditorSourceKind.AutoClip when UsesAutoClipCrate => $"Synced crate · {AutoClipCrateLabel}",
         LayerEditorSourceKind.AutoClip => $"{AutoClipVideoPaths.Count} video{(AutoClipVideoPaths.Count == 1 ? string.Empty : "s")}",
         LayerEditorSourceKind.Group => "Layer group",
         LayerEditorSourceKind.SimGroup => $"{(Enabled ? "Enabled" : "Disabled")} | {SimulationLayers.Count} sim layer{(SimulationLayers.Count == 1 ? string.Empty : "s")}",

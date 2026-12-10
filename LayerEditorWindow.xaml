@@ -1343,124 +1343,146 @@
                                                            Foreground="#AFAFAF"
                                                            TextWrapping="Wrap"
                                                            Margin="0,0,0,8" />
-                                                <ListBox x:Name="AutoClipFileList"
-                                                         ItemsSource="{Binding AutoClipVideoOverrides}"
-                                                         SelectionMode="Extended"
-                                                         DataContextChanged="AutoClipFileList_DataContextChanged"
-                                                         SelectionChanged="AutoClipFileSelection_Changed"
-                                                         PreviewKeyDown="AutoClipFileList_KeyDown"
-                                                         Height="180"
-                                                         Background="#151515"
-                                                         Foreground="#E8E8E8"
-                                                         BorderBrush="#404040"
-                                                         HorizontalContentAlignment="Stretch"
-                                                         Margin="0,0,0,6">
-                                                    <ListBox.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <DockPanel>
-                                                                <TextBlock DockPanel.Dock="Right"
-                                                                           Text="{Binding LoopBpmLabel}"
-                                                                           Foreground="#8FB8E8"
-                                                                           Margin="8,0,0,0" />
-                                                                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
-                                                            </DockPanel>
-                                                        </DataTemplate>
-                                                    </ListBox.ItemTemplate>
-                                                    <ListBox.ItemContainerStyle>
-                                                        <Style TargetType="ListBoxItem">
-                                                            <Setter Property="ToolTip" Value="{Binding FilePath}" />
-                                                            <Setter Property="Padding" Value="6,4" />
-                                                            <Setter Property="Template">
-                                                                <Setter.Value>
-                                                                    <ControlTemplate TargetType="ListBoxItem">
-                                                                        <Border x:Name="FileRow" Background="Transparent" Padding="{TemplateBinding Padding}">
-                                                                            <ContentPresenter />
-                                                                        </Border>
-                                                                        <ControlTemplate.Triggers>
-                                                                            <Trigger Property="IsMouseOver" Value="True">
-                                                                                <Setter TargetName="FileRow" Property="Background" Value="#303030" />
-                                                                            </Trigger>
-                                                                            <Trigger Property="IsSelected" Value="True">
-                                                                                <Setter TargetName="FileRow" Property="Background" Value="#285386" />
-                                                                                <Setter Property="Foreground" Value="White" />
-                                                                            </Trigger>
-                                                                        </ControlTemplate.Triggers>
-                                                                    </ControlTemplate>
-                                                                </Setter.Value>
-                                                            </Setter>
-                                                        </Style>
-                                                    </ListBox.ItemContainerStyle>
-                                                </ListBox>
-                                                <TextBlock Text="Ctrl-click to select files; Shift-click for a range. Ctrl+A selects all. Delete removes entries; Alt+arrows moves the selection."
-                                                           TextWrapping="Wrap" Foreground="#AFAFAF" Margin="0,0,0,6" />
-                                                <TextBlock x:Name="AutoClipFileSelectionSummary" Text="No files selected" Foreground="#AFAFAF" Margin="0,0,0,6" />
+                                                <TextBlock Text="{Binding AutoClipCrateLabel, StringFormat='Synced crate · {0}'}"
+                                                           Visibility="{Binding UsesAutoClipCrate, Converter={StaticResource BoolToVisibility}}"
+                                                           ToolTip="{Binding AutoClipCrateFolder}" TextTrimming="CharacterEllipsis"
+                                                           Margin="0,0,0,6" />
                                                 <WrapPanel Margin="0,0,0,8">
-                                                    <Button Content="Add Videos..." Click="AutoClipAddVideos_Click" />
-                                                    <Button Content="Select All" Click="AutoClipSelectAll_Click" />
-                                                    <Button x:Name="AutoClipRemoveFilesButton" Content="Remove Selected" Click="AutoClipRemoveVideo_Click" IsEnabled="False" ToolTip="Remove selected entries from this AutoClip. To omit videos from a followed crate, use its AutoClip options in Sync Crates to Media Library." />
-                                                    <Button x:Name="AutoClipMoveFilesUpButton" Content="Move Up" Click="AutoClipMoveUp_Click" IsEnabled="False" ToolTip="Alt+Up" />
-                                                    <Button x:Name="AutoClipMoveFilesDownButton" Content="Move Down" Click="AutoClipMoveDown_Click" IsEnabled="False" ToolTip="Alt+Down" />
-                                                    <Button x:Name="AutoClipMoveFilesTopButton" Content="Move to Top" Click="AutoClipMoveTop_Click" IsEnabled="False" ToolTip="Alt+Home" />
-                                                    <Button x:Name="AutoClipMoveFilesBottomButton" Content="Move to Bottom" Click="AutoClipMoveBottom_Click" IsEnabled="False" ToolTip="Alt+End" />
+                                                    <Button x:Name="AutoClipChooseCrateButton" Content="Choose Synced Crate…" Click="AutoClipChooseCrate_Click" />
+                                                    <Button Content="Crate Options…" Click="AutoClipCrateOptions_Click"
+                                                            Visibility="{Binding UsesAutoClipCrate, Converter={StaticResource BoolToVisibility}}" />
+                                                    <Button x:Name="AutoClipUseManualFilesButton" Content="Use Manual Files" Click="AutoClipUseManualFiles_Click"
+                                                            Visibility="{Binding UsesAutoClipCrate, Converter={StaticResource BoolToVisibility}}" />
                                                 </WrapPanel>
-                                                <WrapPanel Margin="0,0,0,8"
-                                                           ToolTip="Tag the selected files with the tempo they were made at. Untagged files use the Tempo Sync BPM above.">
-                                                    <TextBlock Text="Loop BPM for selected" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                    <TextBox x:Name="AutoClipLoopBpmBox" Width="60" VerticalAlignment="Center" KeyDown="AutoClipLoopBpmBox_KeyDown" />
-                                                    <Button x:Name="AutoClipTagLoopBpmButton" Content="Tag Selected" Click="AutoClipTagLoopBpm_Click" IsEnabled="False" />
-                                                    <Button x:Name="AutoClipClearLoopBpmButton" Content="Use Layer BPM" Click="AutoClipClearLoopBpm_Click" IsEnabled="False" />
-                                                </WrapPanel>
-                                                <TextBlock x:Name="AutoClipSingleFileHint" Text="Select one file to edit its blend and keying overrides."
-                                                           Foreground="#AFAFAF" Margin="0,0,0,8" />
-                                                <GroupBox x:Name="AutoClipFileOverrides" Header="Selected Video Overrides" Visibility="Collapsed"
-                                                          Margin="0,0,0,8"
-                                                          DataContext="{Binding SelectedAutoClipVideoOverride}">
-                                                    <WrapPanel Margin="8">
-                                                        <StackPanel Orientation="Horizontal" Margin="0,0,12,6">
-                                                            <TextBlock Text="Blend" VerticalAlignment="Center" />
-                                                            <ComboBox ItemsSource="{Binding BlendModeOptions}"
-                                                                      DisplayMemberPath="Label"
-                                                                      SelectedValuePath="Value"
-                                                                      SelectedValue="{Binding BlendMode}"
-                                                                      Width="140"
-                                                                      Margin="6,0,0,0"
-                                                                      SelectionChanged="AutoClipVideoOverride_Changed" />
-                                                        </StackPanel>
-                                                        <StackPanel Orientation="Horizontal" Margin="0,0,12,6">
-                                                            <TextBlock Text="Keying" VerticalAlignment="Center" />
-                                                            <ComboBox ItemsSource="{Binding KeyModeOptions}"
-                                                                      DisplayMemberPath="Label"
-                                                                      SelectedValuePath="Value"
-                                                                      SelectedValue="{Binding KeyMode}"
-                                                                      Width="140"
-                                                                      Margin="6,0,0,0"
-                                                                      SelectionChanged="AutoClipVideoOverride_Changed" />
-                                                        </StackPanel>
-                                                        <StackPanel Orientation="Horizontal" Margin="0,0,12,6"
-                                                                    IsEnabled="{Binding KeyControlsEnabled}">
-                                                            <TextBlock Text="Key Color" VerticalAlignment="Center" />
-                                                            <TextBox Text="{Binding KeyColorHex, UpdateSourceTrigger=PropertyChanged}"
-                                                                     Width="90"
-                                                                     Margin="6,0,0,0"
-                                                                     LostFocus="AutoClipVideoOverrideColor_LostFocus"
-                                                                     KeyDown="AutoClipVideoOverrideColor_KeyDown" />
-                                                            <Border Width="18" Height="18" Margin="6,0,0,0"
-                                                                    BorderBrush="#808080" BorderThickness="1"
-                                                                    Background="{Binding KeyColorHex}" />
-                                                        </StackPanel>
-                                                        <StackPanel Orientation="Horizontal" Margin="0,0,12,6"
-                                                                    IsEnabled="{Binding KeyControlsEnabled}">
-                                                            <TextBlock Text="Key Range" VerticalAlignment="Center" />
-                                                            <Slider Minimum="0" Maximum="1"
-                                                                    Value="{Binding KeyTolerance}"
-                                                                    Width="140" SmallChange="0.01" LargeChange="0.05"
-                                                                    Margin="6,0,0,0"
-                                                                    ValueChanged="AutoClipVideoOverride_Changed" />
-                                                            <TextBlock Text="{Binding KeyTolerance, StringFormat={}{0:P0}}"
-                                                                       Margin="6,0,0,0" VerticalAlignment="Center" />
-                                                        </StackPanel>
+                                                <StackPanel x:Name="AutoClipManualFiles">
+                                                    <StackPanel.Style>
+                                                        <Style TargetType="StackPanel">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding UsesAutoClipCrate}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </StackPanel.Style>
+                                                    <ListBox x:Name="AutoClipFileList"
+                                                             ItemsSource="{Binding AutoClipVideoOverrides}"
+                                                             SelectionMode="Extended"
+                                                             DataContextChanged="AutoClipFileList_DataContextChanged"
+                                                             SelectionChanged="AutoClipFileSelection_Changed"
+                                                             PreviewKeyDown="AutoClipFileList_KeyDown"
+                                                             Height="180"
+                                                             Background="#151515"
+                                                             Foreground="#E8E8E8"
+                                                             BorderBrush="#404040"
+                                                             HorizontalContentAlignment="Stretch"
+                                                             Margin="0,0,0,6">
+                                                        <ListBox.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <DockPanel>
+                                                                    <TextBlock DockPanel.Dock="Right"
+                                                                               Text="{Binding LoopBpmLabel}"
+                                                                               Foreground="#8FB8E8"
+                                                                               Margin="8,0,0,0" />
+                                                                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                                                                </DockPanel>
+                                                            </DataTemplate>
+                                                        </ListBox.ItemTemplate>
+                                                        <ListBox.ItemContainerStyle>
+                                                            <Style TargetType="ListBoxItem">
+                                                                <Setter Property="ToolTip" Value="{Binding FilePath}" />
+                                                                <Setter Property="Padding" Value="6,4" />
+                                                                <Setter Property="Template">
+                                                                    <Setter.Value>
+                                                                        <ControlTemplate TargetType="ListBoxItem">
+                                                                            <Border x:Name="FileRow" Background="Transparent" Padding="{TemplateBinding Padding}">
+                                                                                <ContentPresenter />
+                                                                            </Border>
+                                                                            <ControlTemplate.Triggers>
+                                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                                    <Setter TargetName="FileRow" Property="Background" Value="#303030" />
+                                                                                </Trigger>
+                                                                                <Trigger Property="IsSelected" Value="True">
+                                                                                    <Setter TargetName="FileRow" Property="Background" Value="#285386" />
+                                                                                    <Setter Property="Foreground" Value="White" />
+                                                                                </Trigger>
+                                                                            </ControlTemplate.Triggers>
+                                                                        </ControlTemplate>
+                                                                    </Setter.Value>
+                                                                </Setter>
+                                                            </Style>
+                                                        </ListBox.ItemContainerStyle>
+                                                    </ListBox>
+                                                    <TextBlock Text="Ctrl-click to select files; Shift-click for a range. Ctrl+A selects all. Delete removes entries; Alt+arrows moves the selection."
+                                                               TextWrapping="Wrap" Foreground="#AFAFAF" Margin="0,0,0,6" />
+                                                    <TextBlock x:Name="AutoClipFileSelectionSummary" Text="No files selected" Foreground="#AFAFAF" Margin="0,0,0,6" />
+                                                    <WrapPanel Margin="0,0,0,8">
+                                                        <Button Content="Add Videos..." Click="AutoClipAddVideos_Click" />
+                                                        <Button Content="Select All" Click="AutoClipSelectAll_Click" />
+                                                        <Button x:Name="AutoClipRemoveFilesButton" Content="Remove Selected" Click="AutoClipRemoveVideo_Click" IsEnabled="False" ToolTip="Remove selected entries from this AutoClip. To omit videos from a followed crate, use its AutoClip options in Sync Crates to Media Library." />
+                                                        <Button x:Name="AutoClipMoveFilesUpButton" Content="Move Up" Click="AutoClipMoveUp_Click" IsEnabled="False" ToolTip="Alt+Up" />
+                                                        <Button x:Name="AutoClipMoveFilesDownButton" Content="Move Down" Click="AutoClipMoveDown_Click" IsEnabled="False" ToolTip="Alt+Down" />
+                                                        <Button x:Name="AutoClipMoveFilesTopButton" Content="Move to Top" Click="AutoClipMoveTop_Click" IsEnabled="False" ToolTip="Alt+Home" />
+                                                        <Button x:Name="AutoClipMoveFilesBottomButton" Content="Move to Bottom" Click="AutoClipMoveBottom_Click" IsEnabled="False" ToolTip="Alt+End" />
                                                     </WrapPanel>
-                                                </GroupBox>
+                                                    <WrapPanel Margin="0,0,0,8"
+                                                               ToolTip="Tag the selected files with the tempo they were made at. Untagged files use the Tempo Sync BPM above.">
+                                                        <TextBlock Text="Loop BPM for selected" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                        <TextBox x:Name="AutoClipLoopBpmBox" Width="60" VerticalAlignment="Center" KeyDown="AutoClipLoopBpmBox_KeyDown" />
+                                                        <Button x:Name="AutoClipTagLoopBpmButton" Content="Tag Selected" Click="AutoClipTagLoopBpm_Click" IsEnabled="False" />
+                                                        <Button x:Name="AutoClipClearLoopBpmButton" Content="Use Layer BPM" Click="AutoClipClearLoopBpm_Click" IsEnabled="False" />
+                                                    </WrapPanel>
+                                                    <TextBlock x:Name="AutoClipSingleFileHint" Text="Select one file to edit its blend and keying overrides."
+                                                               Foreground="#AFAFAF" Margin="0,0,0,8" />
+                                                    <GroupBox x:Name="AutoClipFileOverrides" Header="Selected Video Overrides" Visibility="Collapsed"
+                                                              Margin="0,0,0,8"
+                                                              DataContext="{Binding SelectedAutoClipVideoOverride}">
+                                                        <WrapPanel Margin="8">
+                                                            <StackPanel Orientation="Horizontal" Margin="0,0,12,6">
+                                                                <TextBlock Text="Blend" VerticalAlignment="Center" />
+                                                                <ComboBox ItemsSource="{Binding BlendModeOptions}"
+                                                                          DisplayMemberPath="Label"
+                                                                          SelectedValuePath="Value"
+                                                                          SelectedValue="{Binding BlendMode}"
+                                                                          Width="140"
+                                                                          Margin="6,0,0,0"
+                                                                          SelectionChanged="AutoClipVideoOverride_Changed" />
+                                                            </StackPanel>
+                                                            <StackPanel Orientation="Horizontal" Margin="0,0,12,6">
+                                                                <TextBlock Text="Keying" VerticalAlignment="Center" />
+                                                                <ComboBox ItemsSource="{Binding KeyModeOptions}"
+                                                                          DisplayMemberPath="Label"
+                                                                          SelectedValuePath="Value"
+                                                                          SelectedValue="{Binding KeyMode}"
+                                                                          Width="140"
+                                                                          Margin="6,0,0,0"
+                                                                          SelectionChanged="AutoClipVideoOverride_Changed" />
+                                                            </StackPanel>
+                                                            <StackPanel Orientation="Horizontal" Margin="0,0,12,6"
+                                                                        IsEnabled="{Binding KeyControlsEnabled}">
+                                                                <TextBlock Text="Key Color" VerticalAlignment="Center" />
+                                                                <TextBox Text="{Binding KeyColorHex, UpdateSourceTrigger=PropertyChanged}"
+                                                                         Width="90"
+                                                                         Margin="6,0,0,0"
+                                                                         LostFocus="AutoClipVideoOverrideColor_LostFocus"
+                                                                         KeyDown="AutoClipVideoOverrideColor_KeyDown" />
+                                                                <Border Width="18" Height="18" Margin="6,0,0,0"
+                                                                        BorderBrush="#808080" BorderThickness="1"
+                                                                        Background="{Binding KeyColorHex}" />
+                                                            </StackPanel>
+                                                            <StackPanel Orientation="Horizontal" Margin="0,0,12,6"
+                                                                        IsEnabled="{Binding KeyControlsEnabled}">
+                                                                <TextBlock Text="Key Range" VerticalAlignment="Center" />
+                                                                <Slider Minimum="0" Maximum="1"
+                                                                        Value="{Binding KeyTolerance}"
+                                                                        Width="140" SmallChange="0.01" LargeChange="0.05"
+                                                                        Margin="6,0,0,0"
+                                                                        ValueChanged="AutoClipVideoOverride_Changed" />
+                                                                <TextBlock Text="{Binding KeyTolerance, StringFormat={}{0:P0}}"
+                                                                           Margin="6,0,0,0" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </WrapPanel>
+                                                    </GroupBox>
+                                                </StackPanel>
                                                 <WrapPanel>
                                                     <TextBlock Text="Clip length (seconds)"
                                                                VerticalAlignment="Center"

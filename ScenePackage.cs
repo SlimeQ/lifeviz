@@ -52,7 +52,8 @@ internal static class ScenePackage
 
     // Copies the scene (the original is not modified) with local media paths
     // replaced by package entry names, and lists what will be bundled.
-    internal static Plan CreatePlan(LayerConfigFile scene, bool omitLiveInputs = false)
+    internal static Plan CreatePlan(LayerConfigFile scene, bool omitLiveInputs = false,
+        Func<string, IReadOnlyList<string>>? resolveAutoClipCrate = null)
     {
         var copy = LayerConfigFile.Parse(JsonSerializer.Serialize(scene));
         if (omitLiveInputs) copy.Sources = WithoutLiveInputs(copy.Sources);
@@ -91,6 +92,17 @@ internal static class ScenePackage
                 plan.NotIncluded.Add($"Webcam \"{label}\" (uses their camera; they can choose which one in the layer's Camera list)");
                 source.WebcamId = null;
                 source.DisplayName = MainWindow.AnyWebcamName;
+            }
+            if (source.Type == nameof(LayerEditorSourceKind.AutoClip) &&
+                source.AutoClipCrateFolder is { Length: > 0 } folder)
+            {
+                // A portable package carries the current eligible clips as an ordinary playlist.
+                source.AutoClipCrateFolder = null;
+                source.FilePaths = (resolveAutoClipCrate?.Invoke(folder) ?? []).ToList();
+                var paths = source.FilePaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                source.AutoClipVideoOverrides.RemoveAll(item => item.FilePath == null || !paths.Contains(item.FilePath));
+                if (paths.Count == 0)
+                    plan.NotIncluded.Add($"No clips available for AutoClip crate \"{AutoClipCrateLibrary.GetCrateLabel(folder)}\"");
             }
             if (source.FilePath?.StartsWith("youtube:", StringComparison.OrdinalIgnoreCase) == true)
                 plan.NotIncluded.Add($"YouTube link \"{label}\" (streams online; not bundled)");
