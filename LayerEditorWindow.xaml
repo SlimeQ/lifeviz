@@ -1349,8 +1349,11 @@
                                                          LostFocus="VisibilityGroup_LostFocus" ToolTip="Give related layers anywhere in the scene the same name. Leave the name blank for independent visuals." />
                                                 <CheckBox Content="Take over this visibility group while playing" Margin="0,8,0,4"
                                                           Visibility="{Binding IsAutoClip, Converter={StaticResource BoolToVisibility}}"
-                                                          IsChecked="{Binding AutoClipTakeover}"
-                                                          Checked="VisibilityTakeover_Changed" Unchecked="VisibilityTakeover_Changed" />
+                                                          IsChecked="{Binding AutoClipTakeover}" Click="VisibilityTakeover_Changed" />
+                                                <CheckBox x:Name="GroupVisibilityTakeoverCheckBox"
+                                                          Content="Take over while any AutoClip child is playing" Margin="0,8,0,4"
+                                                          Visibility="{Binding IsGroup, Converter={StaticResource BoolToVisibility}}"
+                                                          IsChecked="{Binding AutoClipTakeover}" Click="VisibilityTakeover_Changed" />
                                                 <TextBlock Text="Matching layers across the scene tree fade out during takeover and return during gaps. Hidden playback keeps running. Leave backgrounds and logos unassigned."
                                                            TextWrapping="Wrap" Foreground="#9A9A9A" />
                                             </StackPanel>

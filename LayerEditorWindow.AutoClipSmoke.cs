@@ -198,6 +198,19 @@ public partial class LayerEditorWindow
         SaveSnapshot(Path.ChangeExtension(imagePath, "playback.png"));
     }
 
+    internal void ValidateGroupVisibilityControlsForSmoke(LayerEditorSource group)
+    {
+        _viewModel.Sources.Add(group);
+        SetSelectedSource(group);
+        UpdateLayout();
+        if (!GroupVisibilityTakeoverCheckBox.IsVisible || GroupVisibilityTakeoverCheckBox.IsChecked != true)
+            throw new InvalidOperationException("The selected group did not show its saved takeover setting.");
+
+        GroupVisibilityTakeoverCheckBox.SetCurrentValue(CheckBox.IsCheckedProperty, false);
+        GroupVisibilityTakeoverCheckBox.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (group.AutoClipTakeover) throw new InvalidOperationException("The group takeover checkbox did not update the draft.");
+    }
+
     private void ValidateCrateEdgeScrollForSmoke(LayerEditorSource model, ListBox list, string crate)
     {
         var playlist = model.CratePlaylist;

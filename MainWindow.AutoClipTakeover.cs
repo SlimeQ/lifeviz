@@ -9,7 +9,8 @@ public partial class MainWindow
 {
     private readonly Dictionary<string, double> _visibilityTakeovers = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<CaptureSource> _groupsWithLiveTakeovers = new();
-    private readonly HashSet<string> _visibilityGroupsAppliedInBranch = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<CaptureSource> _liveGroupTakeovers = new();
+    private readonly HashSet<string> _visibilityGroupsHandledInBranch = new(StringComparer.OrdinalIgnoreCase);
 
     // Read all published clip frames first. Both compositors use the same weights,
     // including when an AutoClip and its fallback are in different branches.
@@ -17,25 +18,39 @@ public partial class MainWindow
     {
         _visibilityTakeovers.Clear();
         _groupsWithLiveTakeovers.Clear();
-        CollectVisibilityTakeovers(sources, branchVisible: true);
+        _liveGroupTakeovers.Clear();
+        CollectVisibilityTakeovers(sources, branchVisible: true, needClipEnvelope: false);
         if (_visibilityTakeovers.Count > 0)
         {
-            _visibilityGroupsAppliedInBranch.Clear();
+            _visibilityGroupsHandledInBranch.Clear();
             ApplyVisibilityTakeovers(sources);
             _groupsWithLiveTakeovers.Clear();
+            _liveGroupTakeovers.Clear();
         }
     }
 
-    private bool CollectVisibilityTakeovers(List<CaptureSource> sources, bool branchVisible)
+    private (double ClipEnvelope, bool HasTakeover) CollectVisibilityTakeovers(
+        List<CaptureSource> sources, bool branchVisible, bool needClipEnvelope)
     {
+        double clipEnvelope = 0;
         bool hasLiveTakeover = false;
         foreach (var source in sources)
         {
             source.VisibilityOpacity = 1;
             bool visible = branchVisible && source.IsEnabledInScene && source.Opacity > 0;
+            bool takesOver = visible && source.AutoClipTakeover && !string.IsNullOrWhiteSpace(source.VisibilityGroup);
             if (source.Type == CaptureSource.SourceType.Group)
             {
-                if (CollectVisibilityTakeovers(source.Children, visible))
+                var children = CollectVisibilityTakeovers(source.Children, visible, needClipEnvelope || takesOver);
+                clipEnvelope = Math.Max(clipEnvelope, children.ClipEnvelope);
+
+                bool activeGroup = takesOver && children.ClipEnvelope > 0;
+                if (activeGroup)
+                {
+                    RegisterVisibilityTakeover(source.VisibilityGroup, children.ClipEnvelope);
+                    _liveGroupTakeovers.Add(source);
+                }
+                if (activeGroup || children.HasTakeover)
                 {
                     _groupsWithLiveTakeovers.Add(source);
                     hasLiveTakeover = true;
@@ -43,18 +58,25 @@ public partial class MainWindow
                 continue;
             }
 
-            if (!visible || source.Type != CaptureSource.SourceType.AutoClip || !source.AutoClipTakeover ||
-                source.HasError || source.LastFrame == null || string.IsNullOrWhiteSpace(source.VisibilityGroup))
+            if (!visible || (!needClipEnvelope && !takesOver) || source.Type != CaptureSource.SourceType.AutoClip ||
+                source.HasError || source.LastFrame == null)
                 continue;
 
             double opacity = source.AutoClip?.GetVisualOpacity(source.AutoClipFadeSeconds) ?? 0;
-            if (opacity <= 0) continue;
-
-            _visibilityTakeovers.TryGetValue(source.VisibilityGroup, out double strongest);
-            _visibilityTakeovers[source.VisibilityGroup] = Math.Max(strongest, opacity);
-            hasLiveTakeover = true;
+            clipEnvelope = Math.Max(clipEnvelope, opacity);
+            if (takesOver && opacity > 0)
+            {
+                RegisterVisibilityTakeover(source.VisibilityGroup, opacity);
+                hasLiveTakeover = true;
+            }
         }
-        return hasLiveTakeover;
+        return (clipEnvelope, hasLiveTakeover);
+    }
+
+    private void RegisterVisibilityTakeover(string group, double opacity)
+    {
+        _visibilityTakeovers.TryGetValue(group, out double strongest);
+        _visibilityTakeovers[group] = Math.Max(strongest, opacity);
     }
 
     private void ApplyVisibilityTakeovers(List<CaptureSource> sources)
@@ -64,20 +86,21 @@ public partial class MainWindow
             if (!source.IsEnabledInScene) continue;
 
             bool isGroup = source.Type == CaptureSource.SourceType.Group;
+            bool protectedBranch = isGroup && _liveGroupTakeovers.Contains(source) &&
+                _visibilityGroupsHandledInBranch.Add(source.VisibilityGroup);
             bool canFade = source.Type != CaptureSource.SourceType.SimGroup &&
                 !(source.Type == CaptureSource.SourceType.AutoClip && source.AutoClipTakeover) &&
                 !(isGroup && _groupsWithLiveTakeovers.Contains(source));
             double takeover = 0;
             bool applied = canFade &&
                 _visibilityTakeovers.TryGetValue(source.VisibilityGroup, out takeover) &&
-                _visibilityGroupsAppliedInBranch.Add(source.VisibilityGroup);
+                _visibilityGroupsHandledInBranch.Add(source.VisibilityGroup);
             if (applied) source.VisibilityOpacity = 1 - takeover;
 
             if (isGroup) ApplyVisibilityTakeovers(source.Children);
 
-            // A fallback group already fades its whole output for this label.
-            // Matching children inherit that fade through the composite.
-            if (applied) _visibilityGroupsAppliedInBranch.Remove(source.VisibilityGroup);
+            // The group composite either owns this takeover or already carries its fade.
+            if (applied || protectedBranch) _visibilityGroupsHandledInBranch.Remove(source.VisibilityGroup);
         }
     }
 
@@ -89,7 +112,7 @@ public partial class MainWindow
             var source = FindSourceById(sourceId);
             if (source == null) return;
             source.VisibilityGroup = (group ?? string.Empty).Trim();
-            source.AutoClipTakeover = source.Type == CaptureSource.SourceType.AutoClip && takeover;
+            source.AutoClipTakeover = takeover && source.Type is (CaptureSource.SourceType.AutoClip or CaptureSource.SourceType.Group);
             RenderFrame();
             SaveConfig();
         });
@@ -146,15 +169,21 @@ public partial class MainWindow
             NotifyLayerEditorSourcesChanged();
         };
         menu.Items.Add(groupItem);
-        if (source.Type != CaptureSource.SourceType.AutoClip) return;
+        if (source.Type is not (CaptureSource.SourceType.AutoClip or CaptureSource.SourceType.Group)) return;
 
-        var takeover = new MenuItem { Header = "Take Over Visibility Group", IsCheckable = true, IsChecked = source.AutoClipTakeover };
+        var takeover = new MenuItem
+        {
+            Header = source.Type == CaptureSource.SourceType.Group ? "Take Over While an AutoClip Child Plays" : "Take Over Visibility Group",
+            IsCheckable = true,
+            IsChecked = source.AutoClipTakeover
+        };
         takeover.Click += (_, _) =>
         {
             UpdateSourceVisibilityFromEditor(source.Id, source.VisibilityGroup, takeover.IsChecked);
             NotifyLayerEditorSourcesChanged();
         };
         menu.Items.Add(takeover);
+        if (source.Type != CaptureSource.SourceType.AutoClip) return;
 
         void AddOption(string label, Func<bool> read, Action<bool> write)
         {

@@ -491,7 +491,7 @@ ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=size=32x32:rate=30:dur
 dotnet bin/Debug/net9.0-windows/lifeviz.dll --smoke-test autoclip-takeover artifacts/takeover/one-second.mp4
 ```
 
-The `autoclip-takeover` fixture must be one second long. The smoke checks repeated whole-file ordered playback, initial gaps, fades, CPU/GPU parity, transparent takeover holes, independent background/logo layers, disabled/failed controllers, sibling isolation, application/scene persistence, editor bindings, and playlist reordering. It writes `takeover-editor.png` and `takeover-editor.playback.png` beside the fixture for visual inspection and checks that the settings pane scrolls. Run the existing `autoclip` smoke with a longer video to validate live pause/resume and decoder handoffs as well. Smokes skip the user's saved scene and configuration writes.
+The `autoclip-takeover` fixture must be one second long. The smoke checks repeated whole-file ordered playback, initial gaps, fades, CPU/GPU parity, transparent takeover holes, independent background/logo layers, disabled/failed controllers, sibling isolation, group-driven takeovers from nested AutoClips, application/scene persistence, editor bindings, and playlist reordering. It writes `takeover-editor.png` and `takeover-editor.playback.png` beside the fixture for visual inspection and checks that the settings pane scrolls. Run the existing `autoclip` smoke with a longer video to validate live pause/resume and decoder handoffs as well. Smokes skip the user's saved scene and configuration writes.
 
 ## Graphics recovery and playlist validation
 

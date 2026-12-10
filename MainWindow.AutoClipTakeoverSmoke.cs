@@ -8,6 +8,113 @@ namespace lifeviz;
 
 public partial class MainWindow
 {
+    private LayerEditorSource ValidateGroupTakeoverForSmoke(string videoPath, string secondPath)
+    {
+        using var firstSession = new FileCaptureService.AutoClipSession([videoPath], 0.8, 0.8, 0.25, 0.25);
+        using var secondSession = new FileCaptureService.AutoClipSession([secondPath], 0.8, 0.8, 0.25, 0.25);
+        firstSession.SetOfflineRenderMode(true, 30);
+        secondSession.SetOfflineRenderMode(true, 30);
+        var first = CaptureSource.CreateAutoClip(firstSession, 0.8, 0.8, 0.25, 0.25);
+        var second = CaptureSource.CreateAutoClip(secondSession, 0.8, 0.8, 0.25, 0.25);
+        first.AutoClipFadeSeconds = second.AutoClipFadeSeconds = 0.2;
+        first.VisibilityGroup = "show";
+
+        var nested = CaptureSource.CreateGroup("Nested clips");
+        nested.Children.Add(second);
+        var local = CaptureSource.CreateColorPlane(255, 0, 0, "Overlay in the takeover");
+        local.VisibilityGroup = "show";
+        var group = CaptureSource.CreateGroup("Group takeover");
+        group.AutoClipTakeover = true;
+        group.VisibilityGroup = "SHOW";
+        group.Children.AddRange([first, local, nested]);
+        var parent = CaptureSource.CreateGroup("Parent wrapper");
+        parent.VisibilityGroup = "show";
+        parent.Children.Add(group);
+        var fallback = CaptureSource.CreateColorPlane(0, 0, 255, "Fallback");
+        fallback.VisibilityGroup = "show";
+        var otherFallback = CaptureSource.CreateColorPlane(0, 255, 0, "Another group fallback");
+        otherFallback.VisibilityGroup = "elsewhere";
+        var stack = new List<CaptureSource> { fallback, parent, otherFallback };
+
+        UpdateVisibilityGroups(stack);
+        Check(fallback.VisibilityOpacity == 1, "A group with no playing clips hid its fallback.");
+
+        double firstFade = AdvanceTo(firstSession, first, value => value > 0.05 && value < 0.95);
+        UpdateVisibilityGroups(stack);
+        Check(Math.Abs(fallback.VisibilityOpacity - (1 - firstFade)) < 0.00001 &&
+            group.VisibilityOpacity == 1 && parent.VisibilityOpacity == 1 &&
+            first.VisibilityOpacity == 1 && local.VisibilityOpacity == 1 && otherFallback.VisibilityOpacity == 1,
+            "A group did not use its unarmed child's fade or faded members of its own branch.");
+
+        AdvanceTo(secondSession, second, value => value == 1);
+        UpdateVisibilityGroups(stack);
+        Check(fallback.VisibilityOpacity == 0, "A nested clip did not contribute the strongest fade.");
+
+        second.SuppressedByLayerSwitcher = true;
+        UpdateVisibilityGroups(stack);
+        Check(Math.Abs(fallback.VisibilityOpacity - (1 - firstFade)) < 0.00001,
+            "A suppressed switcher branch still contributed to the group takeover.");
+        second.SuppressedByLayerSwitcher = false;
+        first.Enabled = false;
+        UpdateVisibilityGroups(stack);
+        Check(fallback.VisibilityOpacity == 0, "The group lost its takeover while another clip was playing.");
+
+        nested.AutoClipTakeover = true;
+        nested.VisibilityGroup = "elsewhere";
+        UpdateVisibilityGroups(stack);
+        Check(fallback.VisibilityOpacity == 0 && otherFallback.VisibilityOpacity == 0 && local.VisibilityOpacity == 1,
+            "Nested takeovers did not coordinate their own visibility names.");
+
+        second.Opacity = 0;
+        UpdateVisibilityGroups(stack);
+        Check(fallback.VisibilityOpacity == 1 && otherFallback.VisibilityOpacity == 1,
+            "A zero-opacity child did not release the affected visibility groups.");
+        second.Opacity = 1;
+        AdvanceTo(secondSession, second, value => value == 0);
+        UpdateVisibilityGroups(stack);
+        Check(fallback.VisibilityOpacity == 1 && otherFallback.VisibilityOpacity == 1,
+            "The last child entering its playback gap did not restore the fallback.");
+
+        var saved = JsonSerializer.Deserialize<List<AppConfig.SourceConfig>>(JsonSerializer.Serialize(BuildSourceConfigs([group])))!;
+        var restored = CaptureSource.CreateGroup("Restored group");
+        ApplySourceSettings(restored, saved.Single());
+        Check(restored.AutoClipTakeover && restored.VisibilityGroup == "SHOW", "Autosave lost the group takeover setting.");
+        _sources.Add(restored);
+        try
+        {
+            UpdateSourceVisibilityFromEditor(restored.Id, " SHOW ", false);
+            Check(!restored.AutoClipTakeover, "The live group takeover toggle could not turn off.");
+            UpdateSourceVisibilityFromEditor(restored.Id, " SHOW ", true);
+            Check(restored.AutoClipTakeover && restored.VisibilityGroup == "SHOW", "The live group takeover toggle could not turn on.");
+        }
+        finally { _sources.Remove(restored); }
+        var project = LayerConfigFile.FromEditorSources(BuildLayerEditorSources([group], null), [], new LayerEditorProjectSettings());
+        var model = JsonSerializer.Deserialize<LayerConfigFile>(JsonSerializer.Serialize(project))!.ToEditorSources()
+            .Single(source => source.IsGroup);
+        restored.AutoClipTakeover = false;
+        ApplySourceModel(restored, model);
+        Check(model.AutoClipTakeover && restored.AutoClipTakeover, "The group takeover was lost on scene export or apply.");
+        return model;
+
+        static double AdvanceTo(FileCaptureService.AutoClipSession session, CaptureSource source, Func<double, bool> ready)
+        {
+            for (int i = 0; i < 60; i++)
+            {
+                var decoded = session.CaptureFrame(16, 16, FitMode.Stretch, includeSource: false);
+                if (decoded is { } frame)
+                    source.LastFrame = new SourceFrame(frame.OverlayDownscaled, 16, 16, null, 16, 16);
+                double fade = session.GetVisualOpacity(source.AutoClipFadeSeconds);
+                if (ready(fade)) return fade;
+            }
+            throw new InvalidOperationException("Could not reach the expected group takeover phase.");
+        }
+
+        static void Check(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
+    }
+
     internal bool RunAutoClipTakeoverSmoke(string videoPath)
     {
         static void Require(bool value, string message)
@@ -171,15 +278,17 @@ public partial class MainWindow
             Require(model.VisibilityGroup == "show" && model.AutoClipTakeover && model.AutoClipStartWithDelay && model.AutoClipPlayInOrder && model.AutoClipPlayWholeFile, "Scene export/import lost playback/visibility options.");
             ApplySourceModel(restored, model);
             Require(restored.AutoClipTakeover && restored.AutoClipPlayInOrder && restored.AutoClipPlayWholeFile, "Editor apply lost playback options.");
+            var groupModel = ValidateGroupTakeoverForSmoke(videoPath, secondPath);
             var editor = new LayerEditorWindow(this);
             try
             {
                 editor.ValidateAutoClipControlsForSmoke(model, Path.Combine(Path.GetDirectoryName(videoPath)!, "takeover-editor.png"));
+                editor.ValidateGroupVisibilityControlsForSmoke(groupModel);
             }
             finally { editor.Close(); }
             var legacy = JsonSerializer.Deserialize<LayerConfigFile>("{\"Sources\":[{\"Type\":\"AutoClip\"}]}")!.ToEditorSources()[0];
             Require(!legacy.AutoClipTakeover && !legacy.AutoClipStartWithDelay && !legacy.AutoClipPlayInOrder && !legacy.AutoClipPlayWholeFile && legacy.VisibilityGroup == "", "Legacy defaults changed.");
-            Logger.Info($"AutoClip takeover smoke passed: cycles={phases.Count}, wholeFileSeconds={largestRemaining:0.00}, nested and inline CPU/GPU, transparent holes, persistence, inactive branches, initial gap, fades and restoration.");
+            Logger.Info($"AutoClip takeover smoke passed: cycles={phases.Count}, wholeFileSeconds={largestRemaining:0.00}, nested and inline CPU/GPU, transparent holes, persistence, inactive branches, group-driven takeovers, initial gap, fades and restoration.");
             return true;
         }
         finally

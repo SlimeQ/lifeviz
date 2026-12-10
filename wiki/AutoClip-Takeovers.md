@@ -28,6 +28,12 @@ If each long video should play once from beginning to end, enable **Play whole f
 
 Choose **Render Fixed Duration...**, enter `1:00:00`, and select the desired output FPS. The clip/gap schedule repeats throughout the hour without interrupting the fractal or logo. Fixed-duration output remains silent, as before.
 
+## Let a Layer Group take over
+
+Select the Layer Group or Layer Switcher in the Scene Editor. Give it the same **Visibility Group** name as the fallback layers and enable **Take over while any AutoClip child is playing**.
+
+The group keeps its branch visible and fades matching layers outside it using the strongest playing AutoClip fade. AutoClips can sit inside nested groups, and the parent group’s setting covers them. Disabled or inactive switcher branches release their contribution. The fallback returns when the last playing AutoClip fades out.
+
 ## What happens during a takeover
 
 The long clip fades in while the other group members fade out, and the reverse happens at its end. The takeover follows the AutoClip fade envelope, independently of the pixels' transparency: transparent holes reveal the fractal, not the hidden movie. Existing opacity and animation settings still affect the rendered layers. An AutoClip with zero layer opacity does not take over; a nonzero layer opacity does not weaken its takeover envelope.
