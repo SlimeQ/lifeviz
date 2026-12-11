@@ -28,14 +28,14 @@ public partial class MainWindow
             return _buffer;
         }
         public CompositeFrame? BuildCompositeFrame(List<CaptureSource> sources, ref byte[]? downscaledBuffer,
-            bool useEngineDimensions, double animationTime, bool includeCpuReadback = true, bool preserveGroupCoverage = false)
+            bool useEngineDimensions, double animationTime, bool includeCpuReadback = true, bool preserveGroupCoverage = false, LayerGroupCanvas groupCanvas = default)
         {
             if (_gpu.IsAvailable)
             {
-                var frame = _gpu.BuildCompositeFrame(sources, ref downscaledBuffer, useEngineDimensions, animationTime, includeCpuReadback, preserveGroupCoverage);
+                var frame = _gpu.BuildCompositeFrame(sources, ref downscaledBuffer, useEngineDimensions, animationTime, includeCpuReadback, preserveGroupCoverage, groupCanvas);
                 if (frame != null || sources.Count == 0) return frame;
             }
-            return _cpu.BuildCompositeFrame(sources, ref downscaledBuffer, useEngineDimensions, animationTime, preserveGroupCoverage);
+            return _cpu.BuildCompositeFrame(sources, ref downscaledBuffer, useEngineDimensions, animationTime, preserveGroupCoverage, groupCanvas);
         }
         public void PresentFrame(byte[] pixelBuffer, int stride) { }
         public void PresentUnderlay(byte[]? underlayBuffer, int stride) { }

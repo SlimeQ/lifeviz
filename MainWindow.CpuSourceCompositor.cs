@@ -15,14 +15,14 @@ public partial class MainWindow
             _owner = owner;
         }
 
-        public CompositeFrame? BuildCompositeFrame(List<CaptureSource> sources, ref byte[]? downscaledBuffer, bool useEngineDimensions, double animationTime, bool preserveGroupCoverage = false)
+        public CompositeFrame? BuildCompositeFrame(List<CaptureSource> sources, ref byte[]? downscaledBuffer, bool useEngineDimensions, double animationTime, bool preserveGroupCoverage = false, LayerGroupCanvas groupCanvas = default)
         {
             if (sources.Count == 0)
             {
                 return null;
             }
 
-            if (!_owner.TryGetDownscaledDimensions(sources, useEngineDimensions, out int downscaledWidth, out int downscaledHeight))
+            if (!_owner.TryGetDownscaledDimensions(sources, useEngineDimensions, out int downscaledWidth, out int downscaledHeight, groupCanvas))
             {
                 return null;
             }

@@ -186,6 +186,7 @@ internal sealed class LayerConfigFile
             CustomName = source.CustomName,
             BlendMode = source.BlendMode,
             FitMode = source.FitMode,
+            GroupCanvas = source.IsGroup && !source.GroupCanvas.IsAuto ? source.GroupCanvas.ToString() : null,
             Opacity = source.Opacity,
             Scale = source.Scale,
             VisibilityGroup = (source.VisibilityGroup ?? string.Empty).Trim(),
@@ -344,6 +345,7 @@ internal sealed class LayerConfigFile
             Kind = kind,
             Enabled = config.Enabled,
             SwitchChildren = kind == LayerEditorSourceKind.Group && config.SwitchChildren,
+            GroupCanvas = kind == LayerEditorSourceKind.Group ? LayerGroupCanvas.ParseOrAuto(config.GroupCanvas) : default,
             IndependentFilePlayback = config.IndependentFilePlayback ||
                 (duplicate && kind is (LayerEditorSourceKind.File or LayerEditorSourceKind.Youtube)),
             DisplayName = config.CustomName ?? config.DisplayName ?? string.Empty,
@@ -762,6 +764,8 @@ internal sealed class LayerConfigSource
     public string? CustomName { get; set; }
     public string? BlendMode { get; set; }
     public string? FitMode { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? GroupCanvas { get; set; }
     public double Opacity { get; set; } = 1.0;
     public double Scale { get; set; } = 1.0;
     public string VisibilityGroup { get; set; } = string.Empty;

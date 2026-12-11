@@ -1335,6 +1335,15 @@
                                                       Unchecked="Mirror_Changed" />
                                         </WrapPanel>
 
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8"
+                                                    Visibility="{Binding IsGroup, Converter={StaticResource BoolToVisibility}}">
+                                            <TextBlock Text="Base Canvas" VerticalAlignment="Center" />
+                                            <Button Content="{Binding GroupCanvasLabel}"
+                                                    Margin="6,0,0,0" Padding="10,3"
+                                                    Click="LayerGroupCanvas_Click"
+                                                    ToolTip="Set the canvas used to compose this group's children." />
+                                        </StackPanel>
+
                                         <CheckBox Content="Layer Switcher (show one child at a time)"
                                                   Margin="0,0,0,10"
                                                   Visibility="{Binding IsGroup, Converter={StaticResource BoolToVisibility}}"

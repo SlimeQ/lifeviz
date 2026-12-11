@@ -1791,6 +1791,31 @@ public partial class LayerEditorWindow : Window
         }
     }
 
+    private void LayerGroupCanvas_Click(object sender, RoutedEventArgs e)
+    {
+        if (ResolveSourceContext(sender) is not { IsGroup: true } source) return;
+
+        string value = source.GroupCanvas.ToString();
+        while (true)
+        {
+            var dialog = new TextInputDialog("Layer Group Base Canvas",
+                "Enter Auto to follow the first visual child, a ratio such as 16:9, or a resolution such as 1920x1080.",
+                value) { Owner = this };
+            if (dialog.ShowDialog() != true) return;
+
+            value = dialog.InputText;
+            if (LayerGroupCanvas.TryParse(value, out var canvas))
+            {
+                source.GroupCanvas = canvas;
+                if (ShouldApplyLive()) _owner.UpdateLayerGroupCanvas(source.Id, canvas);
+                return;
+            }
+
+            MessageBox.Show(this, $"Use an aspect ratio between 1:32 and 32:1. A fixed resolution can use up to {LayerGroupCanvas.MaxDimension} pixels per side.",
+                "Invalid Base Canvas", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void LayerSwitcherMode_Click(object sender, RoutedEventArgs e)
     {
         if (sender is CheckBox { IsChecked: bool enabled, DataContext: LayerEditorSource { IsGroup: true } source })

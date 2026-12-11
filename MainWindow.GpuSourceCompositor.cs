@@ -185,14 +185,14 @@ public partial class MainWindow
 
         public bool IsAvailable => _gpuAvailable;
 
-        public CompositeFrame? BuildCompositeFrame(List<CaptureSource> sources, ref byte[]? downscaledBuffer, bool useEngineDimensions, double animationTime, bool includeCpuReadback = true, bool preserveGroupCoverage = false)
+        public CompositeFrame? BuildCompositeFrame(List<CaptureSource> sources, ref byte[]? downscaledBuffer, bool useEngineDimensions, double animationTime, bool includeCpuReadback = true, bool preserveGroupCoverage = false, LayerGroupCanvas groupCanvas = default)
         {
             if (!_gpuAvailable || sources.Count == 0)
             {
                 return null;
             }
 
-            if (!_owner.TryGetDownscaledDimensions(sources, useEngineDimensions, out int downscaledWidth, out int downscaledHeight))
+            if (!_owner.TryGetDownscaledDimensions(sources, useEngineDimensions, out int downscaledWidth, out int downscaledHeight, groupCanvas))
             {
                 return null;
             }

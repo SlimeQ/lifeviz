@@ -902,6 +902,22 @@ internal sealed class LayerEditorSource : LayerEditorNotify
         }
     }
 
+    private LayerGroupCanvas _groupCanvas;
+    public LayerGroupCanvas GroupCanvas
+    {
+        get => _groupCanvas;
+        set
+        {
+            if (SetField(ref _groupCanvas, value))
+            {
+                OnPropertyChanged(nameof(GroupCanvasLabel));
+                OnPropertyChanged(nameof(CanDriveAspect));
+            }
+        }
+    }
+
+    public string GroupCanvasLabel => GroupCanvas.IsAuto ? "Auto…" : $"{GroupCanvas}…";
+
     public string FitMode
     {
         get => _fitMode;
@@ -1106,7 +1122,7 @@ internal sealed class LayerEditorSource : LayerEditorNotify
     public bool IsProjectM => Kind == LayerEditorSourceKind.ProjectM;
     public bool IsColorPlane => Kind == LayerEditorSourceKind.ColorPlane;
     public bool CanDriveAspect => !IsColorPlane && !IsProjectM &&
-                                  (!IsGroup || Children.Count == 0 || Children.Any(child => child.CanDriveAspect));
+                                  (!IsGroup || !GroupCanvas.IsAuto || Children.Count == 0 || Children.Any(child => child.CanDriveAspect));
     public MoviePlaylistSettings MoviePlaylist { get; set; } = new();
     private MoviePlaylistEntry? _selectedMovie;
     public MoviePlaylistEntry? SelectedMovie { get => _selectedMovie; set => SetField(ref _selectedMovie, value); }

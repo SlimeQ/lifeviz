@@ -191,6 +191,7 @@ internal static partial class SmokeTestRunner
                 "sim-group-pixel-sort-color" => RunSimGroupPixelSortColorSmokeTest(),
                 "group-transparency" => RunGroupTransparencySmokeTest(),
                 "capture-fit" => RunCaptureFitSmokeTest(),
+                "group-canvas" => RunLayerGroupCanvasSmokeTest(),
                 "simulation-blending" => RunSimulationBlendingSmokeTest(),
                 "gpu-injection-mode" => RunGpuInjectionModeSmokeTest(),
                 "gpu-file-injection-mode" => RunGpuFileInjectionModeSmokeTest(smokeVideoPath),
@@ -451,6 +452,13 @@ internal static partial class SmokeTestRunner
     {
         var window = new MainWindow();
         try { return window.RunSimulationBlendingSmoke() ? 0 : 1; }
+        finally { window.Close(); }
+    }
+
+    private static int RunLayerGroupCanvasSmokeTest()
+    {
+        var window = new MainWindow();
+        try { return window.RunLayerGroupCanvasSmoke() ? 0 : 1; }
         finally { window.Close(); }
     }
 

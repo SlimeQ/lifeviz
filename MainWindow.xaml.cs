@@ -9527,6 +9527,20 @@ public partial class MainWindow : Window
         });
     }
 
+    internal void UpdateLayerGroupCanvas(Guid sourceId, LayerGroupCanvas canvas)
+    {
+        if (FindSourceById(sourceId) is not { Type: CaptureSource.SourceType.Group } source ||
+            source.GroupCanvas == canvas)
+        {
+            return;
+        }
+
+        source.GroupCanvas = canvas;
+        UpdatePrimaryAspectIfNeeded();
+        ResetFramePumpCadence(scheduleImmediate: true);
+        SaveConfig();
+    }
+
     internal void UpdateSourceOpacity(Guid sourceId, double opacity)
     {
         RunWithoutLayerEditorRefresh(() =>
@@ -11592,7 +11606,7 @@ public partial class MainWindow : Window
             var groupDownscaled = source.CompositeDownscaledBuffer;
             long groupCompositeStamp = BeginProfileStamp();
             var groupComposite = BuildCompositeFrame(source.Children, ref groupDownscaled, useEngineDimensions: false, animationTime,
-                preserveGroupCoverage: true);
+                preserveGroupCoverage: true, groupCanvas: source.GroupCanvas);
             EndProfileStamp("capture_group_composite_ms", groupCompositeStamp);
             source.CompositeDownscaledBuffer = groupDownscaled;
             if (groupComposite == null)
@@ -14383,7 +14397,8 @@ public partial class MainWindow : Window
         _lastClientSize = new Size(Root.ActualWidth, Root.ActualHeight);
     }
 
-    private bool TryGetDownscaledDimensions(List<CaptureSource> sources, bool useEngineDimensions, out int width, out int height)
+    private bool TryGetDownscaledDimensions(List<CaptureSource> sources, bool useEngineDimensions, out int width, out int height,
+        LayerGroupCanvas groupCanvas = default)
     {
         width = 0;
         height = 0;
@@ -14396,6 +14411,13 @@ public partial class MainWindow : Window
             return width > 0 && height > 0;
         }
 
+        if (groupCanvas.FixedResolution)
+        {
+            width = groupCanvas.Width;
+            height = groupCanvas.Height;
+            return true;
+        }
+
         int maxWidth = referenceEngine.Columns;
         int maxHeight = referenceEngine.Rows;
         if (maxWidth <= 0 || maxHeight <= 0)
@@ -14403,7 +14425,9 @@ public partial class MainWindow : Window
             return false;
         }
 
-        double aspect = ResolveSourceStackAspectRatio(sources, _currentAspectRatio > 0 ? _currentAspectRatio : DefaultAspectRatio);
+        double aspect = groupCanvas.IsAuto
+            ? ResolveSourceStackAspectRatio(sources, _currentAspectRatio > 0 ? _currentAspectRatio : DefaultAspectRatio)
+            : groupCanvas.AspectRatio;
         if (aspect <= 0 || double.IsNaN(aspect) || double.IsInfinity(aspect))
         {
             width = maxWidth;
@@ -14611,9 +14635,10 @@ public partial class MainWindow : Window
     }
 
     private CompositeFrame? BuildCompositeFrame(List<CaptureSource> sources, ref byte[]? downscaledBuffer, bool useEngineDimensions,
-        double animationTime, bool includeCpuReadback = true, bool preserveGroupCoverage = false)
+        double animationTime, bool includeCpuReadback = true, bool preserveGroupCoverage = false, LayerGroupCanvas groupCanvas = default)
     {
-        return _renderBackend.BuildCompositeFrame(sources, ref downscaledBuffer, useEngineDimensions, animationTime, includeCpuReadback, preserveGroupCoverage);
+        return _renderBackend.BuildCompositeFrame(sources, ref downscaledBuffer, useEngineDimensions, animationTime,
+            includeCpuReadback, preserveGroupCoverage, groupCanvas);
     }
 
     private bool HasEmbeddedSimulationGroups(IEnumerable<CaptureSource> sources)
@@ -14688,7 +14713,8 @@ public partial class MainWindow : Window
         ref int steppedPassCount,
         bool includeCpuReadback,
         bool preserveGroupCoverage = false,
-        int groupDepth = 0)
+        int groupDepth = 0,
+        LayerGroupCanvas groupCanvas = default)
     {
         // Nested inline groups may render while the parent still owns its current
         // surface. A separate ping-pong pair per recursion level keeps it intact.
@@ -14704,7 +14730,7 @@ public partial class MainWindow : Window
             return null;
         }
 
-        if (!TryGetDownscaledDimensions(sources, useEngineDimensions, out int downscaledWidth, out int downscaledHeight))
+        if (!TryGetDownscaledDimensions(sources, useEngineDimensions, out int downscaledWidth, out int downscaledHeight, groupCanvas))
         {
             return null;
         }
@@ -14867,9 +14893,9 @@ public partial class MainWindow : Window
                     simulationStepsThisFrame,
                     ref injectedAnyLayer,
                     ref steppedPassCount,
-                    includeCpuReadback: false, preserveGroupCoverage: childCoverage, groupDepth: groupDepth + 1)
+                    includeCpuReadback: false, preserveGroupCoverage: childCoverage, groupDepth: groupDepth + 1, groupCanvas: source.GroupCanvas)
                 : BuildCompositeFrame(source.Children, ref groupBuffer, useEngineDimensions: false, animationTime,
-                    includeCpuReadback: false, preserveGroupCoverage: childCoverage);
+                    includeCpuReadback: false, preserveGroupCoverage: childCoverage, groupCanvas: source.GroupCanvas);
             source.CompositeDownscaledBuffer = groupBuffer;
             if (groupComposite == null)
             {
@@ -14922,14 +14948,15 @@ public partial class MainWindow : Window
         int simulationStepsThisFrame,
         ref bool injectedAnyLayer,
         ref int steppedPassCount,
-        bool preserveGroupCoverage = false)
+        bool preserveGroupCoverage = false,
+        LayerGroupCanvas groupCanvas = default)
     {
         if (sources.Count == 0)
         {
             return null;
         }
 
-        if (!TryGetDownscaledDimensions(sources, useEngineDimensions, out int downscaledWidth, out int downscaledHeight))
+        if (!TryGetDownscaledDimensions(sources, useEngineDimensions, out int downscaledWidth, out int downscaledHeight, groupCanvas))
         {
             return null;
         }
@@ -15010,9 +15037,9 @@ public partial class MainWindow : Window
                         animationTime,
                         simulationStepsThisFrame,
                         ref injectedAnyLayer,
-                        ref steppedPassCount, childCoverage)
+                        ref steppedPassCount, childCoverage, source.GroupCanvas)
                     : BuildCompositeFrame(source.Children, ref groupBuffer, useEngineDimensions: false, animationTime,
-                        preserveGroupCoverage: childCoverage);
+                        preserveGroupCoverage: childCoverage, groupCanvas: source.GroupCanvas);
                 source.CompositeDownscaledBuffer = groupBuffer;
                 if (groupComposite != null)
                 {
@@ -20803,6 +20830,7 @@ public partial class MainWindow : Window
                 CustomName = source.CustomName,
                 BlendMode = source.BlendMode.ToString(),
                 FitMode = source.FitMode.ToString(),
+                GroupCanvas = source.GroupCanvas.IsAuto ? null : source.GroupCanvas.ToString(),
                 Opacity = source.Opacity,
                 Scale = source.Scale,
                 VisibilityGroup = source.VisibilityGroup,
@@ -20979,6 +21007,7 @@ public partial class MainWindow : Window
                     : "#000000",
                 BlendMode = source.BlendMode.ToString(),
                 FitMode = source.FitMode.ToString(),
+                GroupCanvas = source.GroupCanvas,
                 Opacity = source.Opacity,
                 Scale = source.Scale,
                 VisibilityGroup = source.VisibilityGroup,
@@ -21354,6 +21383,7 @@ public partial class MainWindow : Window
         if (source.Type == CaptureSource.SourceType.ProjectM) ApplyProjectMSettings(source, model.ProjectM);
         source.Enabled = model.Enabled;
         source.SwitchChildren = source.Type == CaptureSource.SourceType.Group && model.SwitchChildren;
+        source.GroupCanvas = source.Type == CaptureSource.SourceType.Group ? model.GroupCanvas : default;
         source.BlendMode = ParseBlendModeOrDefault(model.BlendMode, source.BlendMode);
 
         if (Enum.TryParse<FitMode>(model.FitMode, true, out var fitMode))
@@ -21756,6 +21786,7 @@ public partial class MainWindow : Window
         source.Enabled = config.Enabled;
         source.SetCustomName(config.CustomName);
         source.SwitchChildren = source.Type == CaptureSource.SourceType.Group && config.SwitchChildren;
+        source.GroupCanvas = source.Type == CaptureSource.SourceType.Group ? LayerGroupCanvas.ParseOrAuto(config.GroupCanvas) : default;
         source.BlendMode = ParseBlendModeOrDefault(config.BlendMode, source.BlendMode);
 
         if (Enum.TryParse<FitMode>(config.FitMode, true, out var fitMode))
@@ -21995,6 +22026,8 @@ public partial class MainWindow : Window
             public string? CustomName { get; set; }
             public string BlendMode { get; set; } = MainWindow.BlendMode.Additive.ToString();
             public string FitMode { get; set; } = lifeviz.FitMode.Fill.ToString();
+            [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+            public string? GroupCanvas { get; set; }
             public double Opacity { get; set; } = 1.0;
             public double Scale { get; set; } = 1.0;
             public string VisibilityGroup { get; set; } = string.Empty;
@@ -22215,6 +22248,7 @@ public partial class MainWindow : Window
         public Dictionary<string, AutoClipVideoCompositeOverride> AutoClipVideoOverrides { get; } = new(StringComparer.OrdinalIgnoreCase);
         public BlendMode BlendMode { get; set; } = BlendMode.Additive;
         public FitMode FitMode { get; set; } = FitMode.Fill;
+        public LayerGroupCanvas GroupCanvas { get; set; }
         public bool Enabled { get; set; } = true;
         public bool SwitchChildren { get; set; }
         public bool IndependentFilePlayback { get; set; }
@@ -22366,6 +22400,8 @@ public partial class MainWindow : Window
             {
                 if (Type == SourceType.Group)
                 {
+                    if (!GroupCanvas.IsAuto) return GroupCanvas.AspectRatio;
+
                     var aspectSource = Children.FirstOrDefault(child => !child.IsAspectNeutral);
                     if (aspectSource != null)
                     {
@@ -22405,7 +22441,7 @@ public partial class MainWindow : Window
 
         public bool IsAspectNeutral =>
             Type == SourceType.ColorPlane || Type == SourceType.ProjectM ||
-            (Type == SourceType.Group && Children.Count > 0 && Children.All(child => child.IsAspectNeutral));
+            (Type == SourceType.Group && GroupCanvas.IsAuto && Children.Count > 0 && Children.All(child => child.IsAspectNeutral));
 
         public int? FallbackWidth => Type switch
         {
