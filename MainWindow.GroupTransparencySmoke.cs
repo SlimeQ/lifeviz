@@ -393,6 +393,12 @@ public partial class MainWindow
         var lower = MakeGroup("Earlier group", 120, 70, 30);
         var upper = MakeGroup("Later group", 30, 110, 200);
         var stack = new List<CaptureSource> { lower, upper };
+        // A media-only subtree must still resolve when an adjacent Sim Group
+        // causes the whole scene to skip capture-time group snapshots.
+        var nested = CaptureSource.CreateGroup("Nested media");
+        nested.BlendMode = BlendMode.Normal;
+        nested.Children.Add(lower.Children.Single());
+        lower.Children[0] = nested;
         var disabledSim = CaptureSource.CreateSimulationGroup("Nested inline path");
         disabledSim.Enabled = false;
         foreach (bool nestedInline in new[] { false, true })
@@ -410,6 +416,10 @@ public partial class MainWindow
                 bool injected = false;
                 int stepped = 0;
                 var program = BuildCompositeFrame(stack, ref ordinary, true, 0, includeCpuReadback: true);
+                bool removed = false;
+                CaptureSourceList(stack, 0, ref removed, inlineGroups: true);
+                if (lower.LastFrame != null || nested.LastFrame != null || upper.LastFrame != null)
+                    throw new InvalidOperationException("Inline capture reused stale group frames.");
                 var inlineCpu = BuildInlineCompositeFrameCpu(stack, ref cpu, true, 0, 0, ref injected, ref stepped);
                 var inlineGpu = BuildInlineCompositeFrameGpu(stack, ref gpu, true, 0, 0, ref injected, ref stepped,
                     includeCpuReadback: true);

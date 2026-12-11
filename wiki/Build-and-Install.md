@@ -254,6 +254,12 @@ dotnet bin\Release\net9.0-windows\lifeviz.dll --smoke-test offline-render
 
 `offline-recording` verifies exact BGRA scaling against an independent coordinate reference, checks oversized pooled buffers and queue sizing, and reports legacy/new scaler timings. It encodes and decodes 90 changing frames through High, Crisp, and Lossless with live/offline session settings, checking dimensions, count, timestamps, and unique frame hashes. Timings include encoder finalization and are informational; run repeatedly under comparable load for performance comparisons. `offline-render` exercises the actual fixed-duration loop with a synthetic scene, checks 90 frames at 30 FPS, and cancels at the first UI yield to verify a valid one-frame partial video and released state. It holds the editor interaction throttle during export to catch virtual-frame skipping. Both targets use temporary files and remove them afterward; they do not change saved scenes or the recording folder preference.
 
+### Profile nested simulation groups
+
+Run `dotnet build -c Release`, then `dotnet bin/Release/net9.0-windows/lifeviz.dll --smoke-test profile-inline-groups`. The D3D11 test uses synthetic 720p scenes with pinned frames. One scene nests Edge Detect. A second adds a 4:3 branch, Life, Contour Current, Chromatic Memory and nested media groups. Each scene warms up for 12 frames and reports the median time per frame over five batches of 12. Each batch reads back its final image to wait for GPU completion. The test rejects intermediate group snapshots and reports the final image hash and source pass count.
+
+Compare timings under similar GPU load. This measures the render path, excluding device capture, video decoding, projectM generation and display pacing.
+
 After building the sandbox output, you can validate the GPU sim path and startup path directly:
 
 ```powershell

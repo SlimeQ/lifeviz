@@ -10317,7 +10317,8 @@ public partial class MainWindow : Window
             : _lifetimeStopwatch.Elapsed.TotalSeconds;
         long captureSourcesStamp = BeginProfileStamp();
         bool removedFailedMedia = false;
-        bool removedAny = CaptureSourceList(_sources, animationTime, ref removedFailedMedia);
+        bool inlineGroups = HasEmbeddedSimulationGroups(_sources);
+        bool removedAny = CaptureSourceList(_sources, animationTime, ref removedFailedMedia, inlineGroups);
         EndProfileStamp("capture_sources_ms", captureSourcesStamp);
         if (_sources.Count == 0)
         {
@@ -10349,7 +10350,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (HasEmbeddedSimulationGroups(_sources))
+        if (inlineGroups)
         {
             bool injectedAnyInlineLayer = false;
             int steppedInlinePassCount = 0;
@@ -10989,11 +10990,14 @@ public partial class MainWindow : Window
 
         attemptedCpuCompositeFallback = true;
         long fallbackCompositeStamp = BeginProfileStamp();
+        double fallbackTime = _isOfflineRendering ? _offlineAnimationTimeSeconds : _lifetimeStopwatch.Elapsed.TotalSeconds;
+        if (HasEmbeddedSimulationGroups(_sources))
+            CompositeCapturedGroups(_sources, fallbackTime);
         var cpuComposite = BuildCompositeFrame(
             _sources,
             ref _compositeDownscaledBuffer,
             useEngineDimensions: true,
-            _lifetimeStopwatch.Elapsed.TotalSeconds,
+            fallbackTime,
             includeCpuReadback: true);
         EndProfileStamp("build_composite_fallback_ms", fallbackCompositeStamp);
         if (cpuComposite == null)
@@ -11601,11 +11605,14 @@ public partial class MainWindow : Window
         return CaptureSourceList(sources, animationTime, ref ignoredRemovedFailedMedia);
     }
 
-    private bool CaptureSourceList(List<CaptureSource> sources, double animationTime, ref bool removedFailedMedia)
+    private bool CaptureSourceList(List<CaptureSource> sources, double animationTime, ref bool removedFailedMedia,
+        bool inlineGroups = false)
     {
         bool removedAny = CaptureSourceFrames(sources, animationTime, ref removedFailedMedia);
         UpdateVisibilityGroups(sources);
-        CompositeCapturedGroups(sources, animationTime);
+        // The inline compositor resolves groups in stack order. Precomposing them
+        // here would also force a blocking GPU readback for every group.
+        if (!inlineGroups) CompositeCapturedGroups(sources, animationTime);
         return removedAny;
     }
 
@@ -11694,6 +11701,7 @@ public partial class MainWindow : Window
 
             if (source.Type == CaptureSource.SourceType.Group)
             {
+                source.LastFrame = null;
                 removedAny |= CaptureSourceFrames(source.Children, animationTime, ref removedFailedMedia);
                 continue;
             }
@@ -14704,6 +14712,10 @@ public partial class MainWindow : Window
         return false;
     }
 
+    // Only a flat media list can use the ordinary compositor without CPU group snapshots.
+    private static bool RequiresInlineComposition(CaptureSource group) =>
+        group.Children.Any(child => child.Type is CaptureSource.SourceType.Group or CaptureSource.SourceType.SimGroup);
+
     private SimulationLayerState? FindSimulationNode(Guid id) =>
         EnumerateSimulationLayers(_simulationLayers).FirstOrDefault(layer => layer.Id == id);
 
@@ -14929,7 +14941,7 @@ public partial class MainWindow : Window
         {
             var groupBuffer = source.CompositeDownscaledBuffer;
             const bool childCoverage = true; // Child blending is independent of the outer blend.
-            var groupComposite = HasEmbeddedSimulationGroups(source.Children)
+            var groupComposite = RequiresInlineComposition(source)
                 ? BuildInlineCompositeFrameGpu(
                     source.Children,
                     ref groupBuffer,
@@ -15074,7 +15086,7 @@ public partial class MainWindow : Window
             {
                 var groupBuffer = source.CompositeDownscaledBuffer;
                 const bool childCoverage = true; // Child blending is independent of the outer blend.
-                var groupComposite = HasEmbeddedSimulationGroups(source.Children)
+                var groupComposite = RequiresInlineComposition(source)
                     ? BuildInlineCompositeFrameCpu(
                         source.Children,
                         ref groupBuffer,

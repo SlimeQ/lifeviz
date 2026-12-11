@@ -73,6 +73,7 @@ internal sealed partial class GpuPixelSortBackend : IGpuSimulationSurfaceBackend
     private float _displacement;
     public bool IsDatamosh => Effect == ImageSimulationEffect.Datamosh;
     private bool _publishedTextureDirty = true;
+    private bool _presentationTextureDirty = true;
     private GameOfLifeEngine.LifeMode _mode = GameOfLifeEngine.LifeMode.NaiveGrayscale;
     private GameOfLifeEngine.BinningMode _binningMode = GameOfLifeEngine.BinningMode.Fill;
     private GameOfLifeEngine.InjectionMode _injectionMode = GameOfLifeEngine.InjectionMode.Threshold;
@@ -178,7 +179,7 @@ internal sealed partial class GpuPixelSortBackend : IGpuSimulationSurfaceBackend
             _hasHistory = true;
             _frameIndex++;
 
-            _publishedTextureDirty = true;
+            _publishedTextureDirty = _presentationTextureDirty = true;
         }
     }
 
@@ -261,7 +262,7 @@ internal sealed partial class GpuPixelSortBackend : IGpuSimulationSurfaceBackend
             }
 
             _hasSnapshot = true;
-            _publishedTextureDirty = true;
+            _publishedTextureDirty = _presentationTextureDirty = true;
             return true;
         }
     }
@@ -313,7 +314,7 @@ internal sealed partial class GpuPixelSortBackend : IGpuSimulationSurfaceBackend
 
         lock (_sync)
         {
-            if (!EnsurePublishedTexture() || _presentationTexture == null || _presentationSrv == null)
+            if (!EnsurePublishedTexture(presentation: true) || _presentationTexture == null || _presentationSrv == null)
             {
                 return false;
             }
@@ -473,7 +474,7 @@ internal sealed partial class GpuPixelSortBackend : IGpuSimulationSurfaceBackend
             return;
         }
 
-        UploadParameters(passParity, sortAxis);
+        if (!IsFieldEffect) UploadParameters(passParity, sortAxis);
         _context.CSSetShader(_sortPassShader);
         _context.CSSetShaderResources(0, new[] { CurrentWorkSrv, _snapshotSrv! });
         _context.CSSetUnorderedAccessViews(0, new[] { DestinationWorkUav });
@@ -487,7 +488,7 @@ internal sealed partial class GpuPixelSortBackend : IGpuSimulationSurfaceBackend
         _context.CSSetShader(null);
     }
 
-    private bool EnsurePublishedTexture()
+    private bool EnsurePublishedTexture(bool presentation = false)
     {
         EnsureResources();
         if (_context == null ||
@@ -503,31 +504,25 @@ internal sealed partial class GpuPixelSortBackend : IGpuSimulationSurfaceBackend
             return false;
         }
 
-        if (!_publishedTextureDirty)
+        // Inline groups usually need only the integer presentation surface. Recording
+        // and downstream simulation input can request the normalized surface later.
+        ref bool dirty = ref (presentation ? ref _presentationTextureDirty : ref _publishedTextureDirty);
+        if (!dirty)
         {
             return true;
         }
 
         UploadParameters(passParity: 0, sortAxis: 0);
-        _context.CSSetShader(_publishOutputShader);
+        _context.CSSetShader(presentation ? _publishPresentationShader : _publishOutputShader);
         _context.CSSetShaderResources(0, new[] { CurrentWorkSrv });
-        _context.CSSetUnorderedAccessViews(0, new[] { _publishedUav });
+        _context.CSSetUnorderedAccessViews(0, new[] { presentation ? _presentationUav : _publishedUav });
         _context.CSSetConstantBuffers(0, new[] { _parameterBuffer! });
         DispatchGrid(_context, _columns, _rows);
         _context.CSSetUnorderedAccessViews(0, new ID3D11UnorderedAccessView[] { null! });
         _context.CSSetShaderResources(0, new ID3D11ShaderResourceView[] { null! });
         _context.CSSetShader(null);
 
-        _context.CSSetShader(_publishPresentationShader);
-        _context.CSSetShaderResources(0, new[] { CurrentWorkSrv });
-        _context.CSSetUnorderedAccessViews(0, new[] { _presentationUav });
-        _context.CSSetConstantBuffers(0, new[] { _parameterBuffer! });
-        DispatchGrid(_context, _columns, _rows);
-        _context.CSSetUnorderedAccessViews(0, new ID3D11UnorderedAccessView[] { null! });
-        _context.CSSetShaderResources(0, new ID3D11ShaderResourceView[] { null! });
-        _context.CSSetShader(null);
-
-        _publishedTextureDirty = false;
+        dirty = false;
         return true;
     }
 
@@ -552,17 +547,7 @@ internal sealed partial class GpuPixelSortBackend : IGpuSimulationSurfaceBackend
             HasHistory = _hasHistory ? 1u : 0u
         };
 
-        int size = Marshal.SizeOf<PixelSortParameters>();
-        IntPtr native = Marshal.AllocHGlobal(size);
-        try
-        {
-            Marshal.StructureToPtr(parameters, native, false);
-            _context.UpdateSubresource(_parameterBuffer, 0, null, native, (uint)size, (uint)size);
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(native);
-        }
+        _context.UpdateSubresource(in parameters, _parameterBuffer);
     }
 
     private void ClearWorkingTextures()
@@ -581,7 +566,7 @@ internal sealed partial class GpuPixelSortBackend : IGpuSimulationSurfaceBackend
         _hasHistory = false;
         _frameIndex = 0;
         ResetFields();
-        _publishedTextureDirty = true;
+        _publishedTextureDirty = _presentationTextureDirty = true;
     }
 
     private void SwapWorkTextures()
@@ -702,6 +687,6 @@ internal sealed partial class GpuPixelSortBackend : IGpuSimulationSurfaceBackend
             _publishedSharedHandle = IntPtr.Zero;
         }
 
-        _publishedTextureDirty = true;
+        _publishedTextureDirty = _presentationTextureDirty = true;
     }
 }

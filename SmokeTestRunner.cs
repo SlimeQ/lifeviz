@@ -191,6 +191,7 @@ internal static partial class SmokeTestRunner
                 "sim-group-pixel-sort-color" => RunSimGroupPixelSortColorSmokeTest(),
                 "group-transparency" => RunGroupTransparencySmokeTest(),
                 "capture-fit" => RunCaptureFitSmokeTest(),
+                "profile-inline-groups" => RunInlineGroupProfile(),
                 "group-canvas" => RunLayerGroupCanvasSmokeTest(),
                 "scene-canvas" => RunSceneCanvasSmokeTest(),
                 "simulation-blending" => RunSimulationBlendingSmokeTest(),
@@ -460,6 +461,13 @@ internal static partial class SmokeTestRunner
     {
         var window = new MainWindow();
         try { return window.RunSceneCanvasSmoke() ? 0 : 1; }
+        finally { window.Close(); }
+    }
+
+    private static int RunInlineGroupProfile()
+    {
+        var window = new MainWindow();
+        try { window.ProfileInlineGroups(); return 0; }
         finally { window.Close(); }
     }
 
