@@ -101,6 +101,20 @@ Life's **Injection Dropout** is the existing Noise control under a clearer label
 
 Reactive mapping rows now support **signed Strength**, **Attack ms** (0–150, default 5), and **Release ms** (0–500, default 80). Click **Punchy mappings** to replace the selected layer's mappings with a responsive preset; its base controls remain unchanged. Live/draft behavior follows Apply as usual. Existing scenes keep their mappings and gain the default response times. New image-effect layers use the presets automatically; Life and Pixel Sort can opt in with the button. Version 16 scene projects save strength and timing independently. See [Audio Response](Audio-Response.md) for preset routing, polarity exceptions, expanded outputs, calibration, and tuning.
 
+## Edge Detect
+
+In **Scene Editor**, select a **Sim Group** that reads your camera, window or clips and click **Add Edge Detect**. It follows the current frame without trails. For just the outlines on black, use **Normal** for the group's Layer Blend, full opacity and **Black background** at 100%. For lines over the original scene, lower **Black background** to 0%. Any other enabled simulations in the group still contribute to its output.
+
+| Control | Default | How to tune it |
+| --- | --- | --- |
+| Threshold | 6% | Raise to suppress camera noise or lower for faint edges. At 100% all lines disappear. |
+| Strength | 3 | Increase up to 8 to brighten surviving edges. Zero turns the lines off. |
+| Width (px) | 1 | Adjust sample spacing from 1 to 8 simulation pixels for broader outlines. |
+| Color | 0% | Fade from white lines toward the colors of the changing RGB channels. |
+| Black background | 100% | Lower to make the space between lines transparent. Transparent source pixels stay clear. |
+
+All five controls accept reactive mappings. New layers use **Low → Edge Strength** (+2) for a brightness pulse. Remove that row for steady brightness. The controls follow Live Mode and Apply, and save with your scene.
+
 ## Four additional simulations
 
 In a Sim Group, choose **Add Particle Erosion**, **Add Ripple Field**, **Add Chromatic Memory**, or **Add Contour Current**. Particle Erosion exposes Emission, signed Gravity, Turbulence, and Persistence. Ripple Field exposes Impulse, Wave Speed, Persistence, and Refraction. Chromatic Memory exposes separate Red/Green/Blue Memory controls and Separation. Contour Current exposes Flow, Thickness, and Persistence. Each starts at Normal blend and full opacity with audio mappings. Set the group's Layer Blend to Normal for a direct view. Controls support live/draft editing and version 16 scene projects. [Ranges, defaults, and examples](More-Simulations.md).
@@ -124,6 +138,7 @@ Each simulation's reactive **Output** dropdown automatically filters by that lay
 | Ripple Field | Ripple Impulse, Refraction, Wave Speed, Persistence |
 | Chromatic Memory | Red/Green/Blue Memory, Chromatic Separation |
 | Contour Current | Contour Flow, Thickness, Persistence |
+| Edge Detect | Edge Threshold, Strength, Width, Color, Background |
 
 All eight audio inputs remain available. An existing incompatible mapping stays selected with **(not used by this sim)** and keeps its amount and thresholds when saved. That entry cannot be selected as a new mapping; choosing a supported output removes the old entry. Filtering also follows imported scenes, draft clones, and replaced mapping lists.
 

@@ -1761,6 +1761,7 @@
                                             <Button Content="Add Ripple Field" Click="AddSimulationRippleField_Click" />
                                             <Button Content="Add Chromatic Memory" Click="AddSimulationChromaticMemory_Click" />
                                             <Button Content="Add Contour Current" Click="AddSimulationContourCurrent_Click" />
+                                            <Button Content="Add Edge Detect" Click="AddSimulationEdgeDetect_Click" />
                                             <Button Content="Add Faultline" Click="AddSimulationFaultline_Click" />
                                             <Button Content="Add Magnet Choir" Click="AddSimulationMagnetChoir_Click" />
                                             <Button Content="Add Stampede" Click="AddSimulationStampede_Click" />
@@ -2301,6 +2302,45 @@
                                                               </WrapPanel>
                                                           </StackPanel>
 
+                                                          <StackPanel Margin="0,4,0,8">
+                                                              <StackPanel.Style>
+                                                                  <Style TargetType="StackPanel">
+                                                                      <Setter Property="Visibility" Value="Collapsed" />
+                                                                      <Style.Triggers>
+                                                                          <DataTrigger Binding="{Binding IsEdgeDetectLayer}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                                                      </Style.Triggers>
+                                                                  </Style>
+                                                              </StackPanel.Style>
+                                                              <TextBlock Text="Trace the current frame. Raise Threshold to cut noise or lower Black background to overlay the lines." TextWrapping="Wrap" Foreground="#A0A0A0" Margin="0,0,0,8" />
+                                                              <WrapPanel>
+                                                                  <StackPanel Orientation="Horizontal" Margin="0,0,12,6" ToolTip="Raise to remove fine detail and camera noise.">
+                                                                      <TextBlock Text="Threshold" VerticalAlignment="Center" />
+                                                                      <Slider Minimum="0" Maximum="1" TickFrequency=".01" IsSnapToTickEnabled="True" Value="{Binding Effects.EdgeThreshold, UpdateSourceTrigger=PropertyChanged}" Width="130" Margin="8,0,0,0" ValueChanged="SimulationLayerDatamosh_Changed" />
+                                                                      <TextBlock Text="{Binding Effects.EdgeThreshold, StringFormat={}{0:P0}}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                                  </StackPanel>
+                                                                  <StackPanel Orientation="Horizontal" Margin="0,0,12,6" ToolTip="Brighten the edges that pass the threshold.">
+                                                                      <TextBlock Text="Strength" VerticalAlignment="Center" />
+                                                                      <Slider Minimum="0" Maximum="8" TickFrequency=".1" IsSnapToTickEnabled="True" Value="{Binding Effects.EdgeStrength, UpdateSourceTrigger=PropertyChanged}" Width="130" Margin="8,0,0,0" ValueChanged="SimulationLayerDatamosh_Changed" />
+                                                                      <TextBlock Text="{Binding Effects.EdgeStrength, StringFormat={}{0:F1}}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                                  </StackPanel>
+                                                                  <StackPanel Orientation="Horizontal" Margin="0,0,12,6" ToolTip="Sample farther apart for wider lines, in simulation pixels.">
+                                                                      <TextBlock Text="Width (px)" VerticalAlignment="Center" />
+                                                                      <Slider Minimum="1" Maximum="8" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding Effects.EdgeWidth, UpdateSourceTrigger=PropertyChanged}" Width="130" Margin="8,0,0,0" ValueChanged="SimulationLayerDatamosh_Changed" />
+                                                                      <TextBlock Text="{Binding Effects.EdgeWidth, StringFormat={}{0:F0}}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                                  </StackPanel>
+                                                                  <StackPanel Orientation="Horizontal" Margin="0,0,12,6" ToolTip="Fade from white outlines to colors from the changing RGB channels.">
+                                                                      <TextBlock Text="Color" VerticalAlignment="Center" />
+                                                                      <Slider Minimum="0" Maximum="1" TickFrequency=".01" IsSnapToTickEnabled="True" Value="{Binding Effects.EdgeColor, UpdateSourceTrigger=PropertyChanged}" Width="130" Margin="8,0,0,0" ValueChanged="SimulationLayerDatamosh_Changed" />
+                                                                      <TextBlock Text="{Binding Effects.EdgeColor, StringFormat={}{0:P0}}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                                  </StackPanel>
+                                                                  <StackPanel Orientation="Horizontal" Margin="0,0,12,6" ToolTip="Lower to reveal the layers under the outlines. Zero gives a transparent background.">
+                                                                      <TextBlock Text="Black background" VerticalAlignment="Center" />
+                                                                      <Slider Minimum="0" Maximum="1" TickFrequency=".01" IsSnapToTickEnabled="True" Value="{Binding Effects.EdgeBackground, UpdateSourceTrigger=PropertyChanged}" Width="130" Margin="8,0,0,0" ValueChanged="SimulationLayerDatamosh_Changed" />
+                                                                      <TextBlock Text="{Binding Effects.EdgeBackground, StringFormat={}{0:P0}}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                                  </StackPanel>
+                                                              </WrapPanel>
+                                                          </StackPanel>
+
                                                           <GroupBox x:Name="SelectedSimulationReactiveMappingsGroupBox"
                                                                   Header="Reactive Mappings"
                                                                   Margin="0,10,0,10">
@@ -2537,6 +2577,7 @@
                                             <Button Content="Add Ripple Field" Click="AddSimulationRippleField_Click" />
                                             <Button Content="Add Chromatic Memory" Click="AddSimulationChromaticMemory_Click" />
                                             <Button Content="Add Contour Current" Click="AddSimulationContourCurrent_Click" />
+                                            <Button Content="Add Edge Detect" Click="AddSimulationEdgeDetect_Click" />
                                             <Button Content="Add Faultline" Click="AddSimulationFaultline_Click" />
                                             <Button Content="Add Magnet Choir" Click="AddSimulationMagnetChoir_Click" />
                                             <Button Content="Add Stampede" Click="AddSimulationStampede_Click" />

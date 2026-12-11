@@ -16,7 +16,7 @@ internal sealed partial class GpuPixelSortBackend
         lock (_sync) _performanceFrame = frame;
     }
     public bool IsFieldEffect => IsPerformanceEffect || Effect is ImageSimulationEffect.FluidInk or ImageSimulationEffect.TimeDisplacement or ImageSimulationEffect.ReactionDiffusion or ImageSimulationEffect.FeedbackKaleidoscope
-        or ImageSimulationEffect.ParticleErosion or ImageSimulationEffect.RippleField or ImageSimulationEffect.ChromaticMemory or ImageSimulationEffect.ContourCurrent;
+        or ImageSimulationEffect.ParticleErosion or ImageSimulationEffect.RippleField or ImageSimulationEffect.ChromaticMemory or ImageSimulationEffect.ContourCurrent or ImageSimulationEffect.EdgeDetect;
     private readonly SimulationEffectSettings _effects = new();
     private ID3D11ComputeShader? _advanceFieldShader, _captureHistoryShader;
     private ID3D11Buffer? _effectBuffer;
@@ -43,6 +43,8 @@ internal sealed partial class GpuPixelSortBackend
         public float RippleImpulse, RippleSpeed, RippleDamping, RippleRefraction;
         public float ChromaticRed, ChromaticGreen, ChromaticBlue, ChromaticDrift;
         public float ContourFlow, ContourThickness, ContourPersistence, ToyPadding;
+        public float EdgeThreshold, EdgeStrength, EdgeWidth, EdgeColor;
+        public float EdgeBackground, EdgePadding0, EdgePadding1, EdgePadding2;
         public float PerformanceTime, PerformanceKick, PerformanceSnare, PerformanceHighs;
         public float PerformanceSlam, PerformanceHeld, PerformancePadding0, PerformancePadding1;
     }
@@ -63,7 +65,9 @@ internal sealed partial class GpuPixelSortBackend
 
     private void EnsureFieldTextures()
     {
-        if (!IsFieldEffect || IsPerformanceEffect || (Effect is ImageSimulationEffect.FeedbackKaleidoscope or ImageSimulationEffect.ParticleErosion or ImageSimulationEffect.ChromaticMemory or ImageSimulationEffect.ContourCurrent) || _fieldA != null || _timeHistory != null) return;
+        if (Effect is not (ImageSimulationEffect.FluidInk or ImageSimulationEffect.TimeDisplacement
+            or ImageSimulationEffect.ReactionDiffusion or ImageSimulationEffect.RippleField)
+            || _fieldA != null || _timeHistory != null) return;
         // Bound both solver work and history memory, including very wide scenes.
         double scale = Math.Min(1, Math.Min(360d / _rows, Math.Sqrt(262144d / ((double)_columns * _rows))));
         _fieldWidth = Math.Max(1, (int)(_columns * scale));
@@ -123,6 +127,11 @@ internal sealed partial class GpuPixelSortBackend
             ContourFlow = (float)_effects.ContourFlow,
             ContourThickness = (float)_effects.ContourThickness,
             ContourPersistence = (float)_effects.ContourPersistence,
+            EdgeThreshold = (float)_effects.EdgeThreshold,
+            EdgeStrength = (float)_effects.EdgeStrength,
+            EdgeWidth = (float)_effects.EdgeWidth,
+            EdgeColor = (float)_effects.EdgeColor,
+            EdgeBackground = (float)_effects.EdgeBackground,
             PerformanceTime = _performanceFrame.Time, PerformanceKick = _performanceFrame.Kick,
             PerformanceSnare = _performanceFrame.Snare, PerformanceHighs = _performanceFrame.Highs,
             PerformanceSlam = _performanceFrame.Slam, PerformanceHeld = _performanceFrame.Held ? 1 : 0

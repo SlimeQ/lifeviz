@@ -44,6 +44,8 @@ internal static class SimulationReactivePresets
             case LayerEditorSimulationLayerType.ChromaticMemory:
                 Add("Bass", "ChromaticRed", -s.ChromaticRed * 0.75); Add("Mid", "ChromaticGreen", -s.ChromaticGreen * 0.75);
                 Add("High", "ChromaticBlue", -s.ChromaticBlue * 0.75); break;
+            case LayerEditorSimulationLayerType.EdgeDetect:
+                Add("Bass", "EdgeStrength", s.EdgeStrength <= 6 ? 2 : -2); break;
             case LayerEditorSimulationLayerType.ContourCurrent:
                 Add("Bass", "ContourFlow", Travel(s.ContourFlow)); Add("High", "ContourPersistence", -s.ContourPersistence * 0.6); break;
         }

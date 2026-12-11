@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 namespace lifeviz;
 
 // Numeric values are shared with GpuFieldEffects.hlsl.
-internal enum ImageSimulationEffect { PixelSort = 0, Datamosh = 1, FluidInk = 2, TimeDisplacement = 3, ReactionDiffusion = 4, FeedbackKaleidoscope = 5, ParticleErosion = 6, RippleField = 7, ChromaticMemory = 8, ContourCurrent = 9, Faultline = 10, MagnetChoir = 11, Stampede = 12, InkTrap = 13 }
+internal enum ImageSimulationEffect { PixelSort = 0, Datamosh = 1, FluidInk = 2, TimeDisplacement = 3, ReactionDiffusion = 4, FeedbackKaleidoscope = 5, ParticleErosion = 6, RippleField = 7, ChromaticMemory = 8, ContourCurrent = 9, Faultline = 10, MagnetChoir = 11, Stampede = 12, InkTrap = 13, EdgeDetect = 14 }
 
 // Shared by editor, autosave, scene projects and bake snapshots. Each owner gets a clone.
 internal sealed class SimulationEffectSettings : INotifyPropertyChanged
@@ -53,6 +53,16 @@ internal sealed class SimulationEffectSettings : INotifyPropertyChanged
     public double ChromaticBlue { get => _chromaticBlue; set => Set(ref _chromaticBlue, value, 0, 0.99); }
     private double _chromaticDrift = 0.35;
     public double ChromaticDrift { get => _chromaticDrift; set => Set(ref _chromaticDrift, value, 0, 1); }
+    private double _edgeThreshold = 0.06;
+    public double EdgeThreshold { get => _edgeThreshold; set => Set(ref _edgeThreshold, value, 0, 1); }
+    private double _edgeStrength = 3;
+    public double EdgeStrength { get => _edgeStrength; set => Set(ref _edgeStrength, value, 0, 8); }
+    private double _edgeWidth = 1;
+    public double EdgeWidth { get => _edgeWidth; set => Set(ref _edgeWidth, Math.Round(value), 1, 8); }
+    private double _edgeColor = 0;
+    public double EdgeColor { get => _edgeColor; set => Set(ref _edgeColor, value, 0, 1); }
+    private double _edgeBackground = 1;
+    public double EdgeBackground { get => _edgeBackground; set => Set(ref _edgeBackground, value, 0, 1); }
     private double _contourFlow = 0.5;
     public double ContourFlow { get => _contourFlow; set => Set(ref _contourFlow, value, 0, 1); }
     private double _contourThickness = 0.4;
@@ -82,6 +92,11 @@ internal sealed class SimulationEffectSettings : INotifyPropertyChanged
         ChromaticGreen = source.ChromaticGreen;
         ChromaticBlue = source.ChromaticBlue;
         ChromaticDrift = source.ChromaticDrift;
+        EdgeThreshold = source.EdgeThreshold;
+        EdgeStrength = source.EdgeStrength;
+        EdgeWidth = source.EdgeWidth;
+        EdgeColor = source.EdgeColor;
+        EdgeBackground = source.EdgeBackground;
         ContourFlow = source.ContourFlow;
         ContourThickness = source.ContourThickness;
         ContourPersistence = source.ContourPersistence;
@@ -101,6 +116,7 @@ internal sealed class SimulationEffectSettings : INotifyPropertyChanged
         "MagnetChoir" => "Magnet Choir",
         "Stampede" => "Stampede",
         "InkTrap" => "Ink Trap",
+        "EdgeDetect" => "Edge Detect",
         "ContourCurrent" => "Contour Current",
         "FeedbackKaleidoscope" => "Feedback Kaleidoscope",
         "FluidInk" => "Fluid Ink", "TimeDisplacement" => "Time Displacement",

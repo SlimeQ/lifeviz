@@ -22,6 +22,7 @@ public partial class LayerEditorWindow
             [LayerEditorSimulationLayerType.ParticleErosion] = new[] { "ParticleEmission", "ParticleTurbulence", "ParticleGravity", "ParticlePersistence" },
             [LayerEditorSimulationLayerType.RippleField] = new[] { "RippleImpulse", "RippleRefraction", "RippleSpeed", "RippleDamping" },
             [LayerEditorSimulationLayerType.ChromaticMemory] = new[] { "ChromaticRed", "ChromaticGreen", "ChromaticBlue", "ChromaticDrift" },
+            [LayerEditorSimulationLayerType.EdgeDetect] = new[] { "EdgeThreshold", "EdgeStrength", "EdgeWidth", "EdgeColor", "EdgeBackground" },
             [LayerEditorSimulationLayerType.ContourCurrent] = new[] { "ContourFlow", "ContourThickness", "ContourPersistence" },
             [LayerEditorSimulationLayerType.Life] = new[] { "InjectionNoise", "ThresholdMin", "ThresholdMax" },
             [LayerEditorSimulationLayerType.PixelSort] = new[] { "PixelSortCellWidth", "PixelSortCellHeight" },
@@ -93,7 +94,7 @@ public partial class LayerEditorWindow
         var loaded = LayerConfigFile.Parse(JsonSerializer.Serialize(project)).ToEditorSources();
         var old = EnumerateSources(loaded).SelectMany(s => s.SimulationLayers).Single(s => s.Id == compatibility.Id).ReactiveMappings[0];
         Check(old.Output == "DatamoshFeedback" && old.Amount == 0.73 && old.OutputOptions.Any(o => o.Value == old.Output && !o.IsEnabled), "Project load discarded an incompatible mapping.");
-        Logger.Info("Reactive output filter smoke passed: all eleven types, real dropdowns, selection changes, collection replacement, clones and incompatible saved mappings.");
+        Logger.Info($"Reactive output filter smoke passed: {expected.Count} types, real dropdowns, selection changes, collection replacement, clones and incompatible saved mappings.");
         return true;
     }
 }

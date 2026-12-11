@@ -19,13 +19,14 @@ public partial class MainWindow
             (SimulationLayerType.ParticleErosion, "Particle", new[] { SimulationReactiveOutput.ParticleEmission, SimulationReactiveOutput.ParticleTurbulence }),
             (SimulationLayerType.RippleField, "Ripple", new[] { SimulationReactiveOutput.RippleImpulse, SimulationReactiveOutput.RippleRefraction }),
             (SimulationLayerType.ChromaticMemory, "Chromatic", new[] { SimulationReactiveOutput.ChromaticRed, SimulationReactiveOutput.ChromaticGreen, SimulationReactiveOutput.ChromaticBlue }),
+            (SimulationLayerType.EdgeDetect, "Edge", new[] { SimulationReactiveOutput.EdgeThreshold, SimulationReactiveOutput.EdgeStrength, SimulationReactiveOutput.EdgeWidth, SimulationReactiveOutput.EdgeColor, SimulationReactiveOutput.EdgeBackground }),
             (SimulationLayerType.ContourCurrent, "Contour", new[] { SimulationReactiveOutput.ContourFlow, SimulationReactiveOutput.ContourThickness })
         };
         foreach (var (kind, prefix, targets) in cases)
         {
             var settings = new SimulationEffectSettings();
             var spec = new SimulationLayerSpec { Id = Guid.NewGuid(), LayerType = kind, Name = kind.ToString(), BlendMode = BlendMode.Normal, Effects = settings,
-                ReactiveMappings = targets.Select(t => new SimulationReactiveMapping { Input = SimulationReactiveInput.Bass, Output = t, Amount = 0.04 }).ToList() };
+                ReactiveMappings = targets.Select(t => new SimulationReactiveMapping { Input = SimulationReactiveInput.Bass, Output = t, Amount = t == SimulationReactiveOutput.EdgeWidth ? 2 : t == SimulationReactiveOutput.EdgeBackground ? -0.04 : 0.04 }).ToList() };
             ApplySimulationLayerSpecs(new List<SimulationLayerSpec> { spec });
             var layer = EnumerateSimulationLeafLayers(_simulationLayers).Single(s => s.Id == spec.Id);
             var backend = (GpuPixelSortBackend)layer.Engine!;
@@ -35,7 +36,8 @@ public partial class MainWindow
             foreach (var target in targets)
             {
                 var property = typeof(SimulationEffectSettings).GetProperty(target.ToString())!;
-                Check(Math.Abs((double)property.GetValue(layer.EffectiveEffects)! - (double)property.GetValue(settings)! - 0.02) < 1e-6, "Audio did not reach " + target);
+                double delta = spec.ReactiveMappings.Single(m => m.Output == target).Amount * 0.5;
+                Check(Math.Abs((double)property.GetValue(layer.EffectiveEffects)! - (double)property.GetValue(settings)! - delta) < 1e-6, "Audio did not reach " + target);
             }
             _selectedAudioDeviceId = null; ApplySimulationLayerReactiveState();
             Check(JsonSerializer.Serialize(layer.EffectiveEffects) == JsonSerializer.Serialize(settings), "Audio changed authored settings.");
@@ -91,10 +93,45 @@ public partial class MainWindow
             }
             byte[] baseline = Render(settings);
             for (int step = 0; step < 24; step++) backend.Step();
-            Check(!Read().SequenceEqual(baseline), kind + " stopped evolving when source motion stopped.");
+            if (kind == SimulationLayerType.EdgeDetect)
+            {
+                Check(Read().SequenceEqual(baseline), "Static edges drifted.");
+                var split = new byte[width * height * 4];
+                for (int i = 0; i < split.Length; i += 4)
+                {
+                    split[i+3] = 255;
+                    if (i/4 % width >= width/2) split[i+1] = 128;
+                }
+                Inject(split);
+                backend.Step();
+                var lines = Read();
+                for (int i = 0; i < lines.Length; i += 4)
+                {
+                    int x = i/4 % width;
+                    int expected = x == width/2 || x == width/2-1 ? 255 : 0;
+                    Check(lines[i] == expected && lines[i+1] == expected && lines[i+2] == expected && lines[i+3] == 255,
+                        $"Expected a white outline at the split and no frame border. Pixel {x} was {lines[i]}.");
+                }
+                var overlay = new SimulationEffectSettings { EdgeColor = 1, EdgeBackground = 0, EdgeWidth = 3 };
+                backend.SetEffectSettings(overlay);
+                backend.Step();
+                lines = Read();
+                int center = (height/2 * width + width/2) * 4;
+                Check(lines[center] == 0 && lines[center+1] == 255 && lines[center+2] == 0 &&
+                      lines[center + 2*4 + 3] == 255 && lines[center + 3*4 + 3] == 0, "Colored overlay or line width was wrong.");
+                overlay.EdgeThreshold = 0.6;
+                backend.SetEffectSettings(overlay);
+                backend.Step();
+                Check(Read().All(b => b == 0), "Threshold failed to reject weak edges.");
+                backend.SetEffectSettings(settings);
+                Inject(new byte[split.Length]);
+                backend.Step();
+                Check(Read().All(b => b == 0), "Previous source left stale edges.");
+            }
+            else Check(!Read().SequenceEqual(baseline), kind + " stopped evolving when source motion stopped.");
             foreach (var property in typeof(SimulationEffectSettings).GetProperties().Where(p => p.Name.StartsWith(prefix)))
             {
-                var altered = settings.Clone(); property.SetValue(altered, 0d);
+                var altered = settings.Clone(); property.SetValue(altered, property.Name == "EdgeWidth" ? 4d : property.Name == "EdgeColor" ? 1d : 0d);
                 Check(!Render(altered).SequenceEqual(baseline), property.Name + " has no visual effect.");
             }
             var neutral = settings.Clone(); neutral.RippleRefraction = 0; neutral.ChromaticRed = neutral.ChromaticGreen = neutral.ChromaticBlue = 0;

@@ -11360,6 +11360,21 @@ public partial class MainWindow : Window
                     case SimulationReactiveOutput.ChromaticBlue:
                         layer.EffectiveEffects.ChromaticBlue += inputValue * SimulationReactivity.ClampAmount(mapping.Output, mapping.Amount);
                         break;
+                    case SimulationReactiveOutput.EdgeThreshold:
+                        layer.EffectiveEffects.EdgeThreshold += inputValue * SimulationReactivity.ClampAmount(mapping.Output, mapping.Amount);
+                        break;
+                    case SimulationReactiveOutput.EdgeStrength:
+                        layer.EffectiveEffects.EdgeStrength += inputValue * SimulationReactivity.ClampAmount(mapping.Output, mapping.Amount);
+                        break;
+                    case SimulationReactiveOutput.EdgeWidth:
+                        layer.EffectiveEffects.EdgeWidth += inputValue * SimulationReactivity.ClampAmount(mapping.Output, mapping.Amount);
+                        break;
+                    case SimulationReactiveOutput.EdgeColor:
+                        layer.EffectiveEffects.EdgeColor += inputValue * SimulationReactivity.ClampAmount(mapping.Output, mapping.Amount);
+                        break;
+                    case SimulationReactiveOutput.EdgeBackground:
+                        layer.EffectiveEffects.EdgeBackground += inputValue * SimulationReactivity.ClampAmount(mapping.Output, mapping.Amount);
+                        break;
                     case SimulationReactiveOutput.ContourFlow:
                         layer.EffectiveEffects.ContourFlow += inputValue * SimulationReactivity.ClampAmount(mapping.Output, mapping.Amount);
                         break;
@@ -12795,7 +12810,8 @@ public partial class MainWindow : Window
         Faultline,
         MagnetChoir,
         Stampede,
-        InkTrap
+        InkTrap,
+        EdgeDetect
     }
 
     private enum AudioReactiveSeedPattern

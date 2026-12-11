@@ -21,6 +21,7 @@ Presets use a narrower input window (8–85%) and choose a direction with room t
 | Ripple Field | Low → Impulse, Mid → Refraction |
 | Chromatic Memory | Low/Mid/High → Red/Green/Blue Memory (decrease) |
 | Contour Current | Low → Flow, High → Persistence (decrease) |
+| Edge Detect | Low → Edge Strength (+2, or −2 if the base exceeds 6) |
 
 For controls that can move in either direction, the preset uses 85% of the larger available distance to a limit. Presets keep the authored settings intact. They are starting points; use signed Strength and the input window to fit your material.
 

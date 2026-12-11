@@ -57,7 +57,12 @@ internal enum SimulationReactiveOutput
     RippleSpeed,
     RippleDamping,
     ChromaticDrift,
-    ContourPersistence
+    ContourPersistence,
+    EdgeThreshold,
+    EdgeStrength,
+    EdgeWidth,
+    EdgeColor,
+    EdgeBackground
 }
 
 internal sealed class SimulationReactiveMapping
@@ -96,6 +101,8 @@ internal static class SimulationReactivity
 
     public static double MaximumAmount(SimulationReactiveOutput output) => output switch
     {
+        SimulationReactiveOutput.EdgeStrength => 8,
+        SimulationReactiveOutput.EdgeWidth => 7,
         SimulationReactiveOutput.KaleidoscopeZoom => 0.1,
         SimulationReactiveOutput.KaleidoscopeRotation => 10,
         SimulationReactiveOutput.HueShift => 360,

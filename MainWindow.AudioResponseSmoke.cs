@@ -53,9 +53,15 @@ public partial class MainWindow
             }
             var presetLayer = new LayerEditorSimulationLayer { LayerType=editorType };
             var preset = SimulationReactivePresets.Create(presetLayer);
-            Check(preset.Count>=2 && preset.All(m => SimulationMappingOptions.Supports(editorType,m.Output)), "Preset has unsupported outputs.");
-            var clone = preset[0];
-            Check(clone.AttackMs==5 && clone.ReleaseMs==80, "Preset response is not initialized.");
+            if (IsLiveVjCompatible(type))
+                Check(preset.Count == 0, $"{type} has a built-in response and should start without extra mappings.");
+            else if (type == SimulationLayerType.EdgeDetect)
+                Check(preset.Count == 1 && preset[0].Input == "Bass" && preset[0].Output == "EdgeStrength" &&
+                    preset[0].Amount == 2, "Edge Detect brightness preset was lost.");
+            else
+                Check(preset.Count >= 2, $"{type} is missing preset mappings.");
+            Check(preset.All(m => SimulationMappingOptions.Supports(editorType, m.Output)), $"{type} preset has unsupported outputs.");
+            Check(preset.All(m => m.AttackMs == 5 && m.ReleaseMs == 80), $"{type} preset response is not initialized.");
             Logger.Info($"Audio response: {type}, {outputs.Length} supported mappings checked for signed travel, envelope propagation and persistence.");
         }
         return true;

@@ -24,6 +24,7 @@ internal static class SimulationMappingOptions
             LayerEditorSimulationLayerType.ParticleErosion => value is SimulationReactiveOutput.ParticleEmission or SimulationReactiveOutput.ParticleTurbulence or SimulationReactiveOutput.ParticleGravity or SimulationReactiveOutput.ParticlePersistence,
             LayerEditorSimulationLayerType.RippleField => value is SimulationReactiveOutput.RippleImpulse or SimulationReactiveOutput.RippleRefraction or SimulationReactiveOutput.RippleSpeed or SimulationReactiveOutput.RippleDamping,
             LayerEditorSimulationLayerType.ChromaticMemory => value is SimulationReactiveOutput.ChromaticRed or SimulationReactiveOutput.ChromaticGreen or SimulationReactiveOutput.ChromaticBlue or SimulationReactiveOutput.ChromaticDrift,
+            LayerEditorSimulationLayerType.EdgeDetect => value is SimulationReactiveOutput.EdgeThreshold or SimulationReactiveOutput.EdgeStrength or SimulationReactiveOutput.EdgeWidth or SimulationReactiveOutput.EdgeColor or SimulationReactiveOutput.EdgeBackground,
             LayerEditorSimulationLayerType.ContourCurrent => value is SimulationReactiveOutput.ContourFlow or SimulationReactiveOutput.ContourThickness or SimulationReactiveOutput.ContourPersistence,
             _ => false
         };

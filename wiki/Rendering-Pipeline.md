@@ -68,6 +68,12 @@ Each frame takes one shared input snapshot, applies each mapping's threshold win
 
 Fluid Flow additionally scales the current advected displacement. Ripple stores the previous Impulse in its auxiliary field's fourth channel and adds a localized wave on parameter changes. Reaction–Diffusion similarly remembers Seeding and injects a one-substep chemical pulse on changes. Existing fields are reused and remain within their memory budgets. See [Audio Response](Audio-Response.md) for timing limits and controls.
 
+## Edge Detect
+
+The Edge Detect simulation samples eight clamped neighbors of the current scene in one full-resolution GPU pass. Width sets the Sobel sample radius in simulation pixels. The shader calculates a gradient per premultiplied BGRA channel so a change in color or coverage can register even at constant luminance. It normalizes the strongest gradient, subtracts Threshold and multiplies by Strength. Color interpolates between white and the relative RGB gradients.
+
+The shader multiplies line intensity by the center pixel's alpha. Black background scales the remaining coverage from transparent to black without extending the source mask. The effect uses the existing image publication and recording paths, with no solver textures, history ring or previous-frame sampling. Switching inputs replaces the outlines on the next simulation step. See [Edge Detect controls](Configuration-and-Controls.md#edge-detect).
+
 ## Grain, wave, channel-memory, and contour simulations
 
 Four more `ImageSimulationEffect` modes use the shared full-color GPU backend, settings snapshots, image ping-pong textures, standalone publication, and recording readback. Particle Erosion uses nearest-neighbor grain transport with open boundaries and deterministic sparse edge/brightness emission. Chromatic Memory interpolates independent BGRA channel histories with different offsets and retention; coverage is the maximum of channel coverages. Contour Current extracts adjustable-radius luminance edges and carries brightened source pigment through smooth curl and edge-tangent flow. These three require one full-resolution output pass and no extra fields or temporal rings. Trail decay removes at least one alpha byte per step to prevent permanent quantization residue.

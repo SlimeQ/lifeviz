@@ -21,7 +21,8 @@ public partial class LayerEditorWindow
             (LayerEditorSimulationLayerType.ParticleErosion, "Particle", 2),
             (LayerEditorSimulationLayerType.RippleField, "Ripple", 2),
             (LayerEditorSimulationLayerType.ChromaticMemory, "Chromatic", 3),
-            (LayerEditorSimulationLayerType.ContourCurrent, "Contour", 2)
+            (LayerEditorSimulationLayerType.ContourCurrent, "Contour", 2),
+            (LayerEditorSimulationLayerType.EdgeDetect, "Edge", 1)
         })
         {
             SetLiveModeForSmoke(true); AddSimulationLayer(kind); var layer = GetSelectedSimulationLayer()!; var id = layer.Id;
@@ -29,7 +30,7 @@ public partial class LayerEditorWindow
             Check(layer.ReactiveMappings.All(m => m.OutputOptions.Single(o => o.Value == m.Output).IsEnabled), "Default mapping is not supported.");
             Show(); UpdateLayout(); Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
             var sliders = FieldSmokeVisuals(this).OfType<Slider>().Where(s => s.IsVisible && s.GetBindingExpression(Slider.ValueProperty)?.ParentBinding.Path.Path.StartsWith("Effects." + prefix) == true).ToArray();
-            Check(sliders.Length == (kind == LayerEditorSimulationLayerType.ContourCurrent ? 3 : 4), "Missing controls.");
+            Check(sliders.Length == (kind switch { LayerEditorSimulationLayerType.ContourCurrent => 3, LayerEditorSimulationLayerType.EdgeDetect => 5, _ => 4 }), "Missing controls.");
             foreach (string name in sliders.Select(s => s.GetBindingExpression(Slider.ValueProperty)!.ParentBinding.Path.Path[8..]).ToArray())
             {
                 // Apply rebuilds the editor tree; reacquire the visible model/control each time.

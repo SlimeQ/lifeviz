@@ -53,7 +53,8 @@ internal enum LayerEditorSimulationLayerType
     Faultline,
     MagnetChoir,
     Stampede,
-    InkTrap
+    InkTrap,
+    EdgeDetect
 }
 
 internal sealed class LayerEditorOption
@@ -264,6 +265,11 @@ internal static class LayerEditorOptions
         new LayerEditorOption(nameof(SimulationReactiveOutput.ChromaticRed), "Red Memory"),
         new LayerEditorOption(nameof(SimulationReactiveOutput.ChromaticGreen), "Green Memory"),
         new LayerEditorOption(nameof(SimulationReactiveOutput.ChromaticBlue), "Blue Memory"),
+        new LayerEditorOption(nameof(SimulationReactiveOutput.EdgeThreshold), "Edge Threshold"),
+        new LayerEditorOption(nameof(SimulationReactiveOutput.EdgeStrength), "Edge Strength"),
+        new LayerEditorOption(nameof(SimulationReactiveOutput.EdgeWidth), "Edge Width"),
+        new LayerEditorOption(nameof(SimulationReactiveOutput.EdgeColor), "Edge Color"),
+        new LayerEditorOption(nameof(SimulationReactiveOutput.EdgeBackground), "Edge Background"),
         new LayerEditorOption(nameof(SimulationReactiveOutput.ContourFlow), "Contour Flow"),
         new LayerEditorOption(nameof(SimulationReactiveOutput.ContourThickness), "Contour Thickness"),
         new LayerEditorOption(nameof(SimulationReactiveOutput.FluidPersistence), "Fluid Persistence"),
@@ -1694,6 +1700,7 @@ internal sealed class LayerEditorSimulationLayer : LayerEditorNotify
                 OnPropertyChanged(nameof(IsParticleErosionLayer));
                 OnPropertyChanged(nameof(IsRippleFieldLayer));
                 OnPropertyChanged(nameof(IsChromaticMemoryLayer));
+                OnPropertyChanged(nameof(IsEdgeDetectLayer));
                 OnPropertyChanged(nameof(IsContourCurrentLayer));
 
                 RefreshMappingOptions();
@@ -2003,6 +2010,7 @@ internal sealed class LayerEditorSimulationLayer : LayerEditorNotify
     public bool IsParticleErosionLayer => !IsGroup && LayerType == LayerEditorSimulationLayerType.ParticleErosion;
     public bool IsRippleFieldLayer => !IsGroup && LayerType == LayerEditorSimulationLayerType.RippleField;
     public bool IsChromaticMemoryLayer => !IsGroup && LayerType == LayerEditorSimulationLayerType.ChromaticMemory;
+    public bool IsEdgeDetectLayer => !IsGroup && LayerType == LayerEditorSimulationLayerType.EdgeDetect;
     public bool IsContourCurrentLayer => !IsGroup && LayerType == LayerEditorSimulationLayerType.ContourCurrent;
     public bool IsFeedbackKaleidoscopeLayer => !IsGroup && LayerType == LayerEditorSimulationLayerType.FeedbackKaleidoscope;
     public bool IsFluidInkLayer => !IsGroup && LayerType == LayerEditorSimulationLayerType.FluidInk;
@@ -2022,7 +2030,7 @@ internal sealed class LayerEditorSimulationLayer : LayerEditorNotify
 
     public string Details => IsGroup
         ? $"{(Enabled ? "Enabled" : "Disabled")} | {Children.Count} item{(Children.Count == 1 ? string.Empty : "s")}"
-        : IsFluidInkLayer || IsTimeDisplacementLayer || IsReactionDiffusionLayer || IsFeedbackKaleidoscopeLayer || IsParticleErosionLayer || IsRippleFieldLayer || IsChromaticMemoryLayer || IsContourCurrentLayer || IsPerformanceSimulationLayer
+        : IsFluidInkLayer || IsTimeDisplacementLayer || IsReactionDiffusionLayer || IsFeedbackKaleidoscopeLayer || IsParticleErosionLayer || IsRippleFieldLayer || IsChromaticMemoryLayer || IsContourCurrentLayer || IsEdgeDetectLayer || IsPerformanceSimulationLayer
             ? $"{(Enabled ? "Enabled" : "Disabled")} | {TypeLabel} | {BlendMode} | Opacity {LifeOpacity:P0} | Reactive {ReactiveMappings.Count}"
         : IsDatamoshLayer
             ? $"{(Enabled ? "Enabled" : "Disabled")} | Datamosh | {BlendMode} | Feedback {DatamoshFeedback:P0} | Displacement {DatamoshDisplacement:P0} | Block {DatamoshBlockSize}px | Reactive {ReactiveMappings.Count}"

@@ -17,6 +17,8 @@ cbuffer EffectParameters : register(b1)
     float RippleImpulse; float RippleSpeed; float RippleDamping; float RippleRefraction;
     float ChromaticRed; float ChromaticGreen; float ChromaticBlue; float ChromaticDrift;
     float ContourFlow; float ContourThickness; float ContourPersistence; float ToyPadding;
+    float EdgeThreshold; float EdgeStrength; float EdgeWidth; float EdgeColor;
+    float EdgeBackground; float EdgePadding0; float EdgePadding1; float EdgePadding2;
     float PerformanceTime; float PerformanceKick; float PerformanceSnare; float PerformanceHighs;
     float PerformanceSlam; float PerformanceHeld; float PerformancePadding0; float PerformancePadding1;
 
@@ -219,6 +221,23 @@ float4 Chromatic(int2 p,float4 fresh)
     }
     return float4(channels,max(coverage.x,max(coverage.y,coverage.z)));
 }
+float4 EdgeDetect(int2 p, float coverage)
+{
+    // Sobel on premultiplied BGRA catches equal-luma color changes and alpha silhouettes.
+    int2 dx = int2(int(EdgeWidth), 0), dy = dx.yx;
+    float4 tl = S(p-dx-dy), tr = S(p+dx-dy);
+    float4 bl = S(p-dx+dy), br = S(p+dx+dy);
+    float4 gx = (tr-tl) + 2*(S(p+dx)-S(p-dx)) + (br-bl);
+    float4 gy = (bl-tl) + 2*(S(p+dy)-S(p-dy)) + (br-tr);
+    float4 gradient = sqrt(gx*gx + gy*gy) * 0.25;
+    float peak = max(gradient.b, max(gradient.g, gradient.r));
+    float strength = saturate((saturate(max(peak, gradient.a)) - EdgeThreshold) * EdgeStrength);
+    float3 tint = peak > 0 ? gradient.rgb / max(peak, 1e-6) : float3(1,1,1);
+    float alpha = coverage * strength;
+    return float4(lerp(float3(1,1,1), tint, EdgeColor) * alpha,
+                  lerp(alpha, coverage, EdgeBackground));
+}
+
 float4 Contours(int2 p,float2 uv)
 {
     float unit=max(float(Height)/144,1);
@@ -288,5 +307,6 @@ void EffectOutputCS(uint3 id : SV_DispatchThreadID)
     else if(Effect==11) result=SimMagnetChoir(int2(id.xy),uv,PerformanceTime,PerformanceKick,PerformanceSnare,PerformanceHighs,PerformanceSlam,PerformanceHeld);
     else if(Effect==12) result=SimStampede(int2(id.xy),uv,PerformanceTime,PerformanceKick,PerformanceSnare,PerformanceHighs,PerformanceSlam,PerformanceHeld);
     else if(Effect==13) result=SimInkTrap(int2(id.xy),uv,PerformanceTime,PerformanceKick,PerformanceSnare,PerformanceHighs,PerformanceSlam,PerformanceHeld);
+    else if(Effect==14) result=EdgeDetect(int2(id.xy),fresh.a);
     Output[id.xy]=(uint4)round(saturate(result)*255.0);
 }
