@@ -87,27 +87,6 @@ float4 SampleLayer(int index, float2 uv)
     return color;
 }
 
-float4 SampleGroupTexture(Texture2D<uint4> layer, float2 uv)
-{
-    uint width, height;
-    layer.GetDimensions(width, height);
-    uint2 size = uint2(width, height);
-    uint2 coord = min(uint2(saturate(uv) * size), size - 1u);
-    return float4(layer.Load(int3(coord, 0))) / 255.0;
-}
-
-float4 SampleGroupLayer(int index, float2 uv)
-{
-    if (index == 0) return SampleGroupTexture(LayerTexture0, uv);
-    if (index == 1) return SampleGroupTexture(LayerTexture1, uv);
-    if (index == 2) return SampleGroupTexture(LayerTexture2, uv);
-    if (index == 3) return SampleGroupTexture(LayerTexture3, uv);
-    if (index == 4) return SampleGroupTexture(LayerTexture4, uv);
-    if (index == 5) return SampleGroupTexture(LayerTexture5, uv);
-    if (index == 6) return SampleGroupTexture(LayerTexture6, uv);
-    return SampleGroupTexture(LayerTexture7, uv);
-}
-
 int GetBlendMode(int index)
 {
     if (index == 0) return BlendMode0;
@@ -355,7 +334,7 @@ float4 PSGroupMain(VSOut input) : SV_Target
         if (i >= LayerCount) break;
         float opacity = GetOpacity(i);
         if (opacity <= 0.0001) continue;
-        float4 sample = SampleGroupLayer(i, input.TexCoord);
+        float4 sample = SampleLayer(i, input.TexCoord);
         float3 color = ApplyHueShift(i, sample.rgb);
         if (firstOutput || GetBlendMode(i) == 1)
         {

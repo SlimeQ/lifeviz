@@ -168,8 +168,9 @@ public partial class MainWindow
                     useSignedAddSubPassthrough,
                     useMixedAddSubPassthroughModel,
                     invertComposite,
-                    width,
-                    height);
+                    // All simulation layers share the scene grid, even when this group renders to a smaller branch.
+                    layers[0].Width,
+                    layers[0].Height);
                 UploadConstants(_context, _parametersBuffer, parameters);
 
                 _context.ClearRenderTargetView(_outputRenderTargetView, new Color4(0f, 0f, 0f, 1f));
