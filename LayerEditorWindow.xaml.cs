@@ -378,13 +378,32 @@ public partial class LayerEditorWindow : Window
         _viewModel.SourceAudioMasterVolume = _owner.GetSourceAudioMasterVolume();
     }
 
+    internal void RefreshSceneCanvasSettings(LayerGroupCanvas canvas)
+    {
+        if (_pendingProjectSettings != null) _pendingProjectSettings.SceneCanvas = canvas;
+        RefreshProjectSettingsState();
+    }
+
     private void RefreshProjectSettingsState()
     {
-        var projectSettings = _pendingProjectSettings ?? _owner.GetProjectSettingsForEditor();
-        _viewModel.SimulationHeight = projectSettings.Height;
-        _viewModel.SimulationDepth = projectSettings.Depth;
-        _viewModel.SimulationFramerate = projectSettings.Framerate;
-        _viewModel.GlobalSimulationLifeOpacity = projectSettings.LifeOpacity;
+        var active = _owner.GetProjectSettingsForEditor();
+        var projectSettings = _pendingProjectSettings ?? active;
+        var canvas = projectSettings.SceneCanvas ?? active.SceneCanvas.GetValueOrDefault();
+        int height = canvas.FixedResolution ? canvas.Height : projectSettings.Height;
+        bool wasSuppressing = _suppressLiveUpdates;
+        _suppressLiveUpdates = true;
+        try
+        {
+            _viewModel.SetSimulationHeightOptions(height, canvas.FixedResolution);
+            _viewModel.SimulationHeight = height;
+            _viewModel.SimulationDepth = projectSettings.Depth;
+            _viewModel.SimulationFramerate = projectSettings.Framerate;
+            _viewModel.GlobalSimulationLifeOpacity = projectSettings.LifeOpacity;
+        }
+        finally
+        {
+            _suppressLiveUpdates = wasSuppressing;
+        }
     }
 
 
@@ -692,7 +711,7 @@ public partial class LayerEditorWindow : Window
         }
 
         var settings = _pendingProjectSettings ?? _owner.GetProjectSettingsForEditor();
-        settings.Height = NormalizeSimulationHeight(_viewModel.SimulationHeight);
+        settings.Height = _viewModel.FixedSceneHeight ?? NormalizeSimulationHeight(_viewModel.SimulationHeight);
         settings.Depth = Math.Clamp(_viewModel.SimulationDepth, 3, 96);
         settings.Framerate = Math.Clamp(_viewModel.SimulationFramerate, 5, 144);
         settings.LifeOpacity = Math.Clamp(_viewModel.GlobalSimulationLifeOpacity, 0, 1);
@@ -715,7 +734,7 @@ public partial class LayerEditorWindow : Window
 
     private void CommitSimulationDimensions()
     {
-        _viewModel.SimulationHeight = NormalizeSimulationHeight(_viewModel.SimulationHeight);
+        _viewModel.SimulationHeight = _viewModel.FixedSceneHeight ?? NormalizeSimulationHeight(_viewModel.SimulationHeight);
         _viewModel.SimulationDepth = Math.Clamp(_viewModel.SimulationDepth, 3, 96);
         _viewModel.SimulationFramerate = Math.Clamp(_viewModel.SimulationFramerate, 5, 144);
         ApplyProjectSettingsLiveIfNeeded();
@@ -1451,24 +1470,7 @@ public partial class LayerEditorWindow : Window
         }
     }
 
-    private static int NormalizeSimulationHeight(int height)
-    {
-        int clamped = Math.Clamp(height, 72, 2160);
-        int closest = LayerEditorOptions.SimulationHeightPresets[0];
-        int bestDistance = Math.Abs(clamped - closest);
-        for (int i = 1; i < LayerEditorOptions.SimulationHeightPresets.Count; i++)
-        {
-            int candidate = LayerEditorOptions.SimulationHeightPresets[i];
-            int distance = Math.Abs(clamped - candidate);
-            if (distance < bestDistance)
-            {
-                closest = candidate;
-                bestDistance = distance;
-            }
-        }
-
-        return closest;
-    }
+    private static int NormalizeSimulationHeight(int height) => Math.Clamp(height, 72, 2160);
 
     private void SimulationLayerLifeMode_Changed(object sender, SelectionChangedEventArgs e)
     {

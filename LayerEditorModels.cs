@@ -1303,13 +1303,41 @@ internal sealed class LayerEditorViewModel : LayerEditorNotify
         set => SetField(ref _selectedSource, value);
     }
 
-    public IReadOnlyList<int> SimulationHeightOptions => LayerEditorOptions.SimulationHeightPresets;
+    private int? _fixedSceneHeight;
+    public int? FixedSceneHeight
+    {
+        get => _fixedSceneHeight;
+        set
+        {
+            if (SetField(ref _fixedSceneHeight, value))
+            {
+                OnPropertyChanged(nameof(CanChangeSimulationHeight));
+            }
+        }
+    }
+
+    public bool CanChangeSimulationHeight => !_fixedSceneHeight.HasValue;
+    private IReadOnlyList<int> _simulationHeightOptions = LayerEditorOptions.SimulationHeightPresets;
+    public IReadOnlyList<int> SimulationHeightOptions
+    {
+        get => _simulationHeightOptions;
+        private set => SetField(ref _simulationHeightOptions, value);
+    }
+
+    public void SetSimulationHeightOptions(int height, bool fixedResolution)
+    {
+        FixedSceneHeight = fixedResolution ? height : null;
+        var presets = LayerEditorOptions.SimulationHeightPresets;
+        SimulationHeightOptions = fixedResolution ? [height]
+            : presets.Contains(height) ? presets : presets.Append(height).Order().ToArray();
+    }
     public IReadOnlyList<LayerEditorOption> BlendModeOptions => LayerEditorOptions.BlendModes;
 }
 
 internal sealed class LayerEditorProjectSettings
 {
     public int Height { get; set; } = 144;
+    public LayerGroupCanvas? SceneCanvas { get; set; }
     public int Depth { get; set; } = 24;
     public double Framerate { get; set; } = 60;
     public double LifeOpacity { get; set; } = 1.0;

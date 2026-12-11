@@ -12,7 +12,7 @@ public partial class MainWindow
         if (!_renderLoopAttached) InitializeVisualizer();
         _sources.Clear();
         ClearSimulationLayers();
-        _aspectRatioLocked = false;
+        _sceneCanvas = default;
         ApplyDimensions(144, 24, DefaultAspectRatio, persist: false);
         int width = GetReferenceSimulationEngine().Columns;
         int height = GetReferenceSimulationEngine().Rows;

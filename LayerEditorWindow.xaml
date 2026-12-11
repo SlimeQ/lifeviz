@@ -2582,6 +2582,7 @@
                                                                    Width="110"
                                                                    VerticalAlignment="Center" />
                                                         <ComboBox x:Name="SimulationHeightComboBox"
+                                                                  IsEnabled="{Binding CanChangeSimulationHeight}"
                                                                   ItemsSource="{Binding SimulationHeightOptions}"
                                                                   SelectedItem="{Binding SimulationHeight, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                                   Width="90"

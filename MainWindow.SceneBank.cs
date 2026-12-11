@@ -356,7 +356,7 @@ public partial class MainWindow
         _sources.Clear();
         _sources.AddRange(sources);
         SetVisualProjectSettings(settings);
-        _currentAspectRatio = _aspectRatioLocked ? _lockedAspectRatio : ResolveSourceStackAspectRatio(_sources, DefaultAspectRatio);
+        _currentAspectRatio = ResolveSceneAspectRatio();
         ApplySimulationLayersFromSourceStack(fallbackToDefault: false);
         ConfigureSimulationLayerEngines(_configuredRows, _configuredDepth, _currentAspectRatio, randomize: false);
         _configuredRows = GetReferenceSimulationEngine().Rows;

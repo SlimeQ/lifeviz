@@ -20,6 +20,22 @@ internal readonly record struct LayerGroupCanvas
     public bool IsAuto => Width == 0;
     public double AspectRatio => Width / (double)Height;
 
+    public static LayerGroupCanvas FromLegacyAspectRatio(double ratio)
+    {
+        if (!double.IsFinite(ratio) || ratio <= 0 || ratio > 1000) ratio = 16.0 / 9;
+
+        // Prefer the original small ratio when the old lock stored a decimal.
+        for (int height = 1; height <= 2160; height++)
+        {
+            int width = (int)Math.Round(ratio * height);
+            if (width > 0 && Math.Abs(width / (double)height - ratio) < 1e-9)
+                return new LayerGroupCanvas(width, height, fixedResolution: false);
+        }
+
+        const int denominator = 100000;
+        return new LayerGroupCanvas(Math.Max(1, (int)Math.Round(ratio * denominator)), denominator, fixedResolution: false);
+    }
+
     public static LayerGroupCanvas ParseOrAuto(string? value) =>
         TryParse(value, out var canvas) ? canvas : default;
 

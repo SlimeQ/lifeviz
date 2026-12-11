@@ -76,7 +76,7 @@
                               Click="RecordingQualityItem_Click" />
                 </MenuItem>
                 <Separator />
-                <MenuItem Header="Height">
+                <MenuItem x:Name="SceneHeightMenuItem" Header="Height">
                     <MenuItem Header="144" Click="PresetHeight_Click" />
                     <MenuItem Header="240" Click="PresetHeight_Click" />
                     <MenuItem Header="480" Click="PresetHeight_Click" />
@@ -93,10 +93,9 @@
                     <Separator />
                     <MenuItem Header="Custom..." Click="SetDepth_Click" />
                 </MenuItem>
-                <MenuItem x:Name="AspectRatioLockMenuItem"
-                          Header="Lock Aspect Ratio (16:9)"
-                          IsCheckable="True"
-                          Click="ToggleAspectRatioLock_Click" />
+                <MenuItem x:Name="SceneCanvasMenuItem"
+                          Header="Scene Base Canvas (Auto)…"
+                          Click="SceneCanvas_Click" />
                 <Separator />
                 <MenuItem Header="Sources"
                           x:Name="SourcesMenu"

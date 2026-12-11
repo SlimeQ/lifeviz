@@ -22,6 +22,20 @@ internal sealed class LayerConfigFile
             // Autosaves store project controls at the root; exported projects
             // store the same authored controls in ProjectSettings.
             file.ProjectSettings = JsonSerializer.Deserialize<LayerConfigProjectSettings>(json)!;
+            if (file.ProjectSettings.SceneCanvas == null &&
+                document.RootElement.TryGetProperty("AspectRatioLocked", out var aspectLocked))
+            {
+                if (aspectLocked.ValueKind == JsonValueKind.True)
+                {
+                    double aspect = document.RootElement.TryGetProperty("LockedAspectRatio", out var savedAspect) &&
+                        savedAspect.ValueKind == JsonValueKind.Number ? savedAspect.GetDouble() : 16.0 / 9;
+                    file.ProjectSettings.SceneCanvas = LayerGroupCanvas.FromLegacyAspectRatio(aspect).ToString();
+                }
+                else
+                {
+                    file.ProjectSettings.SceneCanvas = "Auto";
+                }
+            }
             if (document.RootElement.TryGetProperty("BlendMode", out var blendMode))
                 file.ProjectSettings.CompositeBlendMode = blendMode.GetString() ?? "Additive";
         }
@@ -53,6 +67,7 @@ internal sealed class LayerConfigFile
             ProjectSettings = new LayerConfigProjectSettings
             {
                 Height = Math.Max(1, projectSettings.Height),
+                SceneCanvas = projectSettings.SceneCanvas?.ToString(),
                 Depth = Math.Max(1, projectSettings.Depth),
                 Framerate = projectSettings.Framerate,
                 LifeOpacity = Math.Clamp(projectSettings.LifeOpacity, 0, 1),
@@ -157,6 +172,7 @@ internal sealed class LayerConfigFile
         return new LayerEditorProjectSettings
         {
             Height = Math.Max(1, settings.Height),
+            SceneCanvas = settings.SceneCanvas != null && LayerGroupCanvas.TryParse(settings.SceneCanvas, out var canvas) ? canvas : null,
             Depth = Math.Max(1, settings.Depth),
             Framerate = settings.Framerate,
             LifeOpacity = Math.Clamp(settings.LifeOpacity, 0, 1),
@@ -870,6 +886,8 @@ internal sealed class LayerConfigReactiveMapping
 internal sealed class LayerConfigProjectSettings
 {
     public int Height { get; set; } = 144;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? SceneCanvas { get; set; }
     public int Depth { get; set; } = 24;
     public double Framerate { get; set; } = 60;
     public string LifeMode { get; set; } = "NaiveGrayscale";

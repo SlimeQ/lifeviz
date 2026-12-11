@@ -36,6 +36,7 @@ public partial class MainWindow
         // Freeze output settings and actual aspect ratio as well as authored layers.
         var scene = JsonNode.Parse(SerializeCurrentConfig())!.AsObject();
         scene["RecordingOutputFolder"] = GetRecordingOutputFolder();
+        if (!_sceneCanvas.FixedResolution) scene.Remove("SceneCanvas");
         scene["AspectRatioLocked"] = true;
         scene["LockedAspectRatio"] = _displayHeight > 0 ? _displayWidth / (double)_displayHeight : _currentAspectRatio;
         scene["Fullscreen"] = false;

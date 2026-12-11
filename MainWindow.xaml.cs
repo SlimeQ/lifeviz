@@ -223,8 +223,7 @@ public partial class MainWindow : Window
     private bool _mediaPlaybackSuspendedForMinimize;
     private bool _mediaPlaybackSuspendedForPower;
     private double _currentAspectRatio = DefaultAspectRatio;
-    private bool _aspectRatioLocked;
-    private double _lockedAspectRatio = DefaultAspectRatio;
+    private LayerGroupCanvas _sceneCanvas;
     private IntPtr _windowHandle;
     private bool _passthroughEnabled;
     private bool _passthroughCompositedInPixelBuffer;
@@ -3455,9 +3454,8 @@ public partial class MainWindow : Window
 
     private void InitializeVisualizer()
     {
-        _currentAspectRatio = _aspectRatioLocked
-            ? _lockedAspectRatio
-            : ResolveSourceStackAspectRatio(_sources, DefaultAspectRatio);
+        _currentAspectRatio = ResolveSceneAspectRatio();
+        if (_sceneCanvas.FixedResolution) _configuredRows = _sceneCanvas.Height;
         ConfigureSimulationLayerEngines(_configuredRows, _configuredDepth, _currentAspectRatio, randomize: true);
         _configuredRows = GetReferenceSimulationEngine().Rows;
         SnapWindowToAspect(preserveHeight: true);
@@ -6039,12 +6037,12 @@ public partial class MainWindow : Window
     private void ApplyDimensions(int? rows, int? depth, double? aspectOverride = null, bool persist = true)
     {
         var referenceEngine = GetReferenceSimulationEngine();
-        int nextRows = rows ?? _configuredRows;
+        int nextRows = _sceneCanvas.FixedResolution ? _sceneCanvas.Height : rows ?? _configuredRows;
         int nextDepth = depth ?? referenceEngine.Depth;
         double nextAspect = aspectOverride ?? _currentAspectRatio;
-        if (_aspectRatioLocked)
+        if (!_sceneCanvas.IsAuto)
         {
-            nextAspect = _lockedAspectRatio;
+            nextAspect = _sceneCanvas.AspectRatio;
         }
         _currentAspectRatio = nextAspect;
 
@@ -6285,10 +6283,7 @@ public partial class MainWindow : Window
         {
             InvertCompositeMenuItem.IsChecked = _invertComposite;
         }
-        if (AspectRatioLockMenuItem != null)
-        {
-            AspectRatioLockMenuItem.IsChecked = _aspectRatioLocked;
-        }
+        UpdateSceneCanvasMenu();
         if (ShowFpsMenuItem != null)
         {
             ShowFpsMenuItem.IsChecked = _showFps;
@@ -9660,6 +9655,7 @@ public partial class MainWindow : Window
         return new LayerEditorProjectSettings
         {
             Height = _configuredRows,
+            SceneCanvas = _sceneCanvas,
             Depth = _configuredDepth,
             Framerate = _currentFpsFromConfig,
             LifeOpacity = _lifeOpacity,
@@ -9680,17 +9676,17 @@ public partial class MainWindow : Window
 
         RunWithoutLayerEditorRefresh(() =>
         {
-            int nextRows = Math.Clamp(settings.Height, MinRows, MaxRows);
-            int nextDepth = Math.Clamp(settings.Depth, 3, 96);
-            bool dimensionsChanged = nextRows != _configuredRows || nextDepth != _configuredDepth;
-            double nextFps = Math.Clamp(settings.Framerate, 5, 144);
-            bool framerateChanged = Math.Abs(nextFps - _currentFpsFromConfig) > 0.0001;
+            int oldRows = _configuredRows;
+            int oldDepth = _configuredDepth;
+            double oldFps = _currentFpsFromConfig;
+            var oldCanvas = _sceneCanvas;
 
             SetVisualProjectSettings(settings);
 
-            if (dimensionsChanged)
+            double nextAspect = _sceneCanvas == oldCanvas ? _currentAspectRatio : ResolveSceneAspectRatio();
+            if (_configuredRows != oldRows || _configuredDepth != oldDepth || nextAspect != _currentAspectRatio)
             {
-                ApplyDimensions(_configuredRows, _configuredDepth, _currentAspectRatio, persist: false);
+                ApplyDimensions(_configuredRows, _configuredDepth, nextAspect, persist: false);
             }
             else
             {
@@ -9698,7 +9694,7 @@ public partial class MainWindow : Window
                 RenderFrame();
             }
 
-            if (framerateChanged)
+            if (Math.Abs(_currentFpsFromConfig - oldFps) > 0.0001)
             {
                 ApplyPerformancePreferences();
                 ResetFramePumpCadence(scheduleImmediate: true);
@@ -9713,7 +9709,8 @@ public partial class MainWindow : Window
 
     private void SetVisualProjectSettings(LayerEditorProjectSettings settings)
     {
-        _configuredRows = Math.Clamp(settings.Height, MinRows, MaxRows);
+        if (settings.SceneCanvas is { } canvas && IsSupportedSceneCanvas(canvas)) _sceneCanvas = canvas;
+        _configuredRows = _sceneCanvas.FixedResolution ? _sceneCanvas.Height : Math.Clamp(settings.Height, MinRows, MaxRows);
         _configuredDepth = Math.Clamp(settings.Depth, 3, 96);
         _currentFpsFromConfig = _currentFps = _currentSimulationTargetFps = Math.Clamp(settings.Framerate, 5, 144);
         _lifeOpacity = _effectiveLifeOpacity = Math.Clamp(settings.LifeOpacity, 0, 1);
@@ -10153,9 +10150,13 @@ public partial class MainWindow : Window
         }
     }
 
+    private double ResolveSceneAspectRatio() => _sceneCanvas.IsAuto
+        ? ResolveSourceStackAspectRatio(_sources, DefaultAspectRatio)
+        : _sceneCanvas.AspectRatio;
+
     private bool UpdatePrimaryAspectIfNeeded()
     {
-        if (_aspectRatioLocked)
+        if (!_sceneCanvas.IsAuto)
         {
             return false;
         }
@@ -10283,10 +10284,9 @@ public partial class MainWindow : Window
             PassthroughMenuItem.IsChecked = _passthroughEnabled;
         }
         UpdateDisplaySurface(force: true);
-        if (_aspectRatioLocked)
+        if (!_sceneCanvas.IsAuto)
         {
-            _currentAspectRatio = _lockedAspectRatio;
-            ApplyDimensions(null, null, _currentAspectRatio, persist: persist);
+            ApplyDimensions(null, null, _sceneCanvas.AspectRatio, persist: persist);
         }
         else if (Math.Abs(_currentAspectRatio - DefaultAspectRatio) > 0.0001)
         {
@@ -12041,28 +12041,57 @@ public partial class MainWindow : Window
         SaveConfig();
     }
 
-    private void ToggleAspectRatioLock_Click(object sender, RoutedEventArgs e)
+    private static bool IsSupportedSceneCanvas(LayerGroupCanvas canvas) =>
+        !canvas.FixedResolution || (canvas.Width >= 32 && canvas.Height is >= MinRows and <= MaxRows);
+
+    private void SceneCanvas_Click(object sender, RoutedEventArgs e)
     {
-        _aspectRatioLocked = !_aspectRatioLocked;
-        if (_aspectRatioLocked)
+        Window owner = _rootContextMenuDialogOwner is { IsVisible: true } initiatingWindow ? initiatingWindow : this;
+        string value = _sceneCanvas.ToString();
+        while (true)
         {
-            if (_lockedAspectRatio <= 0)
+            var dialog = new TextInputDialog("Scene Base Canvas",
+                "Enter Auto to follow the first source with an aspect ratio, a ratio such as 16:9, or a resolution such as 1920x1080.",
+                value) { Owner = owner };
+            if (dialog.ShowDialog() != true) return;
+
+            value = dialog.InputText;
+            if (LayerGroupCanvas.TryParse(value, out var canvas) && IsSupportedSceneCanvas(canvas))
             {
-                _lockedAspectRatio = DefaultAspectRatio;
+                ApplySceneCanvas(canvas);
+                return;
             }
-            ApplyDimensions(null, null, _lockedAspectRatio);
+
+            MessageBox.Show(owner,
+                $"Use a ratio between 1:32 and 32:1, or a resolution between 32 and {LayerGroupCanvas.MaxDimension} pixels wide and {MinRows} to {MaxRows} pixels high.",
+                "Invalid Scene Base Canvas", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void ApplySceneCanvas(LayerGroupCanvas canvas)
+    {
+        if (_sceneCanvas == canvas) return;
+
+        _sceneCanvas = canvas;
+        double aspect = ResolveSceneAspectRatio();
+        var engine = GetReferenceSimulationEngine();
+        if (aspect != _currentAspectRatio ||
+            (canvas.FixedResolution && (engine.Columns != canvas.Width || engine.Rows != canvas.Height)))
+        {
+            ApplyDimensions(null, null, aspect);
         }
         else
         {
-            double target = ResolveSourceStackAspectRatio(_sources, DefaultAspectRatio);
-            ApplyDimensions(null, null, target);
+            SaveConfig();
         }
+        UpdateSceneCanvasMenu();
+        _layerEditorWindow?.RefreshSceneCanvasSettings(canvas);
+    }
 
-        if (AspectRatioLockMenuItem != null)
-        {
-            AspectRatioLockMenuItem.IsChecked = _aspectRatioLocked;
-        }
-        SaveConfig();
+    private void UpdateSceneCanvasMenu()
+    {
+        SceneCanvasMenuItem.Header = $"Scene Base Canvas ({_sceneCanvas})…";
+        SceneHeightMenuItem.IsEnabled = !_sceneCanvas.FixedResolution;
     }
 
     private void ToggleAlwaysOnTop_Click(object sender, RoutedEventArgs e)
@@ -20123,8 +20152,8 @@ public partial class MainWindow : Window
             _fileCapture.SetMasterVideoAudioVolume(_sourceAudioMasterVolume);
             ApplyPerformancePreferences();
             ApplyAudioInputGainForSelection();
-            _aspectRatioLocked = config.AspectRatioLocked;
-            _lockedAspectRatio = config.LockedAspectRatio > 0 ? config.LockedAspectRatio : DefaultAspectRatio;
+            _sceneCanvas = ReadSavedSceneCanvas(config);
+            if (_sceneCanvas.FixedResolution) _configuredRows = _sceneCanvas.Height;
             _pendingFullscreen = config.Fullscreen;
             Topmost = config.AlwaysOnTop;
             AlwaysOnTopMenuItem.IsChecked = Topmost;
@@ -20172,8 +20201,7 @@ public partial class MainWindow : Window
             ApplyMasterVideoAudioState();
             if (_pendingLegacyColumns.HasValue)
             {
-                double targetAspect = _aspectRatioLocked ? _lockedAspectRatio
-                    : ResolveSourceStackAspectRatio(_sources, DefaultAspectRatio);
+                double targetAspect = ResolveSceneAspectRatio();
                 _configuredRows = Math.Clamp((int)Math.Round(_pendingLegacyColumns.Value / targetAspect), MinRows, MaxRows);
                 _pendingLegacyColumns = null;
             }
@@ -20202,6 +20230,17 @@ public partial class MainWindow : Window
         }
 
         return (configLoaded, migrateLegacyEmptyScene);
+    }
+
+    private static LayerGroupCanvas ReadSavedSceneCanvas(AppConfig config)
+    {
+        if (config.SceneCanvas != null && LayerGroupCanvas.TryParse(config.SceneCanvas, out var canvas) &&
+            IsSupportedSceneCanvas(canvas))
+        {
+            return canvas;
+        }
+
+        return config.AspectRatioLocked ? LayerGroupCanvas.FromLegacyAspectRatio(config.LockedAspectRatio) : default;
     }
 
     private static bool ShouldMigrateLegacyEmptyScene(AppConfig config) =>
@@ -20271,6 +20310,8 @@ public partial class MainWindow : Window
         bool wasShowFps = _showFps;
         bool wasReactiveFpsEnabled = _audioReactiveLevelToFpsEnabled;
 
+        if (_sceneCanvas.FixedResolution && _sceneCanvas.Height > recoveredRows)
+            _sceneCanvas = LayerGroupCanvas.FromLegacyAspectRatio(_sceneCanvas.AspectRatio);
         _configuredRows = Math.Clamp(recoveredRows, MinRows, MaxRows);
         _currentFpsFromConfig = Math.Clamp(recoveredFps, 5, 144);
         _currentFps = _currentFpsFromConfig;
@@ -20423,8 +20464,9 @@ public partial class MainWindow : Window
             SimulationLayerOrder = BuildLegacySimulationLayerOrder(),
             Fullscreen = _isFullscreen,
             AlwaysOnTop = Topmost,
-            AspectRatioLocked = _aspectRatioLocked,
-            LockedAspectRatio = _lockedAspectRatio,
+            SceneCanvas = _sceneCanvas.ToString(),
+            AspectRatioLocked = !_sceneCanvas.IsAuto,
+            LockedAspectRatio = _sceneCanvas.IsAuto ? DefaultAspectRatio : _sceneCanvas.AspectRatio,
             Sources = BuildSourceConfigsWithMissingInputs()
         };
 
@@ -21621,8 +21663,7 @@ public partial class MainWindow : Window
             ApplySimulationLayersFromSourceStack(fallbackToDefault: false);
         }
 
-        double targetAspect = _aspectRatioLocked ? _lockedAspectRatio
-            : ResolveSourceStackAspectRatio(_sources, DefaultAspectRatio);
+        double targetAspect = ResolveSceneAspectRatio();
 
         if (_pendingLegacyColumns.HasValue)
         {
@@ -21962,6 +22003,7 @@ public partial class MainWindow : Window
         public List<string> SimulationLayerOrder { get; set; } = new() { "Positive", "Negative" };
         public bool Fullscreen { get; set; }
         public bool AlwaysOnTop { get; set; }
+        public string? SceneCanvas { get; set; }
         public bool AspectRatioLocked { get; set; }
         public double LockedAspectRatio { get; set; } = DefaultAspectRatio;
         public List<SourceConfig> Sources { get; set; } = new();

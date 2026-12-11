@@ -17,7 +17,7 @@ public partial class MainWindow
         if (!_renderLoopAttached) InitializeVisualizer();
         _sources.Clear();
         ClearSimulationLayers();
-        _aspectRatioLocked = false;
+        _sceneCanvas = default;
         ApplyDimensions(144, 24, 1.0, persist: false);
         int size = GetReferenceSimulationEngine().Rows;
         var fixture = new Window
