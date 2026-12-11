@@ -2094,7 +2094,10 @@ internal sealed partial class FileCaptureService : IDisposable
             }
         }
 
-        public override FileCaptureFrame? CaptureFrame(int targetWidth, int targetHeight, FitMode fitMode, bool includeSource)
+        public override FileCaptureFrame? CaptureFrame(int targetWidth, int targetHeight, FitMode fitMode, bool includeSource) =>
+            CaptureVideoFrame(targetWidth, targetHeight, fitMode, includeSource);
+
+        private FileCaptureFrame? CaptureVideoFrame(int targetWidth, int targetHeight, FitMode? fitMode, bool includeSource)
         {
             if (_offlineRenderEnabled && !_initializationTask.IsCompleted)
             {
@@ -2218,7 +2221,7 @@ internal sealed partial class FileCaptureService : IDisposable
                 {
                     int requiredDownscaledLength = targetWidth * targetHeight * 4;
                     byte[] downscaled = targetBuffer ?? new byte[requiredDownscaledLength];
-                    Downscale(sourceBuffer, _readyWidth, _readyHeight, downscaled, targetWidth, targetHeight, fitMode);
+                    Downscale(sourceBuffer, _readyWidth, _readyHeight, downscaled, targetWidth, targetHeight, fitMode ?? FitMode.Stretch);
                     lock (_lock)
                     {
                         _readyDownscaled = downscaled;
@@ -2256,7 +2259,7 @@ internal sealed partial class FileCaptureService : IDisposable
 
                     int dsLen = targetWidth * targetHeight * 4;
                     var rebuiltDownscaled = new byte[dsLen];
-                    Downscale(_readyRaw, _readyWidth, _readyHeight, rebuiltDownscaled, targetWidth, targetHeight, fitMode);
+                    Downscale(_readyRaw, _readyWidth, _readyHeight, rebuiltDownscaled, targetWidth, targetHeight, fitMode ?? FitMode.Stretch);
                     _readyDownscaled = rebuiltDownscaled;
                     _readyDownscaledWidth = targetWidth;
                     _readyDownscaledHeight = targetHeight;
@@ -2291,7 +2294,7 @@ internal sealed partial class FileCaptureService : IDisposable
         internal void PrimeLiveFramePipeline(
             int targetWidth,
             int targetHeight,
-            FitMode fitMode,
+            FitMode? fitMode,
             bool includeSource)
         {
             if (_offlineRenderEnabled || _hasError || _isDisposed)
@@ -2447,7 +2450,7 @@ internal sealed partial class FileCaptureService : IDisposable
                 sourceFrameRate: _sourceFrameRate);
         }
 
-        private void EnsureProcessDimensionsForRequest(int targetWidth, int targetHeight, FitMode fitMode, bool includeSource)
+        private void EnsureProcessDimensionsForRequest(int targetWidth, int targetHeight, FitMode? fitMode, bool includeSource)
         {
             if (_nativeWidth <= 0 || _nativeHeight <= 0 || _isDisposed)
             {
@@ -2460,7 +2463,7 @@ internal sealed partial class FileCaptureService : IDisposable
                                             targetHeight > 0 &&
                                             targetWidth <= _nativeWidth &&
                                             targetHeight <= _nativeHeight &&
-                                            SupportsDirectProcessOutput(fitMode);
+                                            fitMode is { } requestedFit && SupportsDirectProcessOutput(requestedFit);
 
             (int width, int height) desired = preferNative
                 ? GetNativeProcessDimensions()
@@ -2471,7 +2474,7 @@ internal sealed partial class FileCaptureService : IDisposable
             // exact output crop/pad itself. Native/adaptive frames are fitted by
             // the compositor, so restarting their decoder on Fill/Fit changes is
             // pure process churn.
-            FitMode processFitMode = produceExactTargetFrames ? fitMode : FitMode.Fill;
+            FitMode processFitMode = produceExactTargetFrames ? fitMode.GetValueOrDefault() : FitMode.Fill;
 
             if (_processWidth == desired.width &&
                 _processHeight == desired.height &&
@@ -2488,7 +2491,7 @@ internal sealed partial class FileCaptureService : IDisposable
             _processProducesExactTargetFrames = produceExactTargetFrames;
             _processOutputFitMode = processFitMode;
 
-            Logger.Info($"Adjusted video decode resolution for {DisplayName}: Native={_nativeWidth}x{_nativeHeight}, Process={_processWidth}x{_processHeight}, Target={targetWidth}x{targetHeight}, NativeSource={preferNative}, DirectOutput={produceExactTargetFrames}, Fit={fitMode}.");
+            Logger.Info($"Adjusted video decode resolution for {DisplayName}: Native={_nativeWidth}x{_nativeHeight}, Process={_processWidth}x{_processHeight}, Target={targetWidth}x{targetHeight}, NativeSource={preferNative}, DirectOutput={produceExactTargetFrames}, Fit={fitMode?.ToString() ?? "Compositor"}.");
 
             bool paused;
             double offset;
@@ -5128,7 +5131,7 @@ internal sealed partial class FileCaptureService : IDisposable
         private IAutoClipPlayback? _current;
         private IAutoClipPlayback? _handoffOutgoing;
         private Func<string, TempoSyncSettings>? _tempoSync;
-        private (int Width, int Height, FitMode Fit)? _tempoPrefetchTarget;
+        private (int Width, int Height, FitMode? Fit)? _tempoPrefetchTarget;
         private string? _handoffOutgoingPath;
         private PendingClipRequest? _pendingClip;
         private FileCaptureFrame? _lastFrame;
@@ -5355,7 +5358,7 @@ internal sealed partial class FileCaptureService : IDisposable
                 : TempoLoopMath.SecondsUntilBarAlignedEnd(clock.BeatPosition, clock.Bpm, durationSeconds);
         }
 
-        private void PrefetchTempoLoops(int targetWidth, int targetHeight, FitMode fitMode)
+        private void PrefetchTempoLoops(int targetWidth, int targetHeight, FitMode? fitMode)
         {
             Func<string, TempoSyncSettings>? resolver = _tempoSync;
             if (resolver == null || _tempoPrefetchTarget == (targetWidth, targetHeight, fitMode))
@@ -5421,7 +5424,9 @@ internal sealed partial class FileCaptureService : IDisposable
             }
         }
 
-        public FileCaptureFrame? CaptureFrame(int targetWidth, int targetHeight, FitMode fitMode, bool includeSource)
+        // The live compositor requests an unfitted frame so a layer can change fit
+        // immediately and the same media can be correctly framed in different groups.
+        public FileCaptureFrame? CaptureFrame(int targetWidth, int targetHeight, FitMode? fitMode, bool includeSource)
         {
             lock (_stateLock)
             {
@@ -5429,7 +5434,7 @@ internal sealed partial class FileCaptureService : IDisposable
             }
         }
 
-        private FileCaptureFrame? CaptureFrameCore(int targetWidth, int targetHeight, FitMode fitMode, bool includeSource)
+        private FileCaptureFrame? CaptureFrameCore(int targetWidth, int targetHeight, FitMode? fitMode, bool includeSource)
         {
             PrefetchTempoLoops(targetWidth, targetHeight, fitMode);
             double now = GetTimelineSeconds();
@@ -6689,7 +6694,7 @@ internal sealed partial class FileCaptureService : IDisposable
         private FileCaptureFrame? CaptureHandoffOutgoingFrame(
             int targetWidth,
             int targetHeight,
-            FitMode fitMode,
+            FitMode? fitMode,
             bool includeSource)
         {
             IAutoClipPlayback? outgoing = _handoffOutgoing;

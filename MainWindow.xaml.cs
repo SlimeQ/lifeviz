@@ -11697,12 +11697,13 @@ public partial class MainWindow : Window
                 {
                     var referenceEngine = GetReferenceSimulationEngine();
                     long windowCaptureStamp = BeginProfileStamp();
-                    var windowFrame = _windowCapture.CaptureFrame(source.Window, referenceEngine.Columns, referenceEngine.Rows, source.FitMode, includeSource: includeNativeSource);
+                    var windowFrame = _windowCapture.CaptureFrame(source.Window, referenceEngine.Columns, referenceEngine.Rows,
+                        useNativeSize: source.FitMode is FitMode.Center or FitMode.Tile);
                     EndProfileStamp("capture_window_frame_ms", windowCaptureStamp);
                     if (windowFrame != null)
                     {
                         frame = new SourceFrame(windowFrame.OverlayDownscaled, windowFrame.DownscaledWidth, windowFrame.DownscaledHeight,
-                            windowFrame.OverlaySource, windowFrame.SourceWidth, windowFrame.SourceHeight);
+                            null, windowFrame.SourceWidth, windowFrame.SourceHeight);
                         source.Window = source.Window.WithDimensions(windowFrame.SourceWidth, windowFrame.SourceHeight);
                         source.HasError = false;
                         source.MissedFrames = 0;
@@ -11767,7 +11768,9 @@ public partial class MainWindow : Window
                 {
                     var referenceEngine = GetReferenceSimulationEngine();
                     long autoClipCaptureStamp = BeginProfileStamp();
-                    var autoClipFrame = source.AutoClip.CaptureFrame(referenceEngine.Columns, referenceEngine.Rows, source.FitMode, includeSource: includeNativeSource);
+                    // Center and Tile retain their original pixel-size playback behavior.
+                    FitMode? captureFit = source.FitMode is FitMode.Center or FitMode.Tile ? source.FitMode : null;
+                    var autoClipFrame = source.AutoClip.CaptureFrame(referenceEngine.Columns, referenceEngine.Rows, captureFit, includeSource: false);
                     EndProfileStamp("capture_autoclip_frame_ms", autoClipCaptureStamp);
                     if (autoClipFrame.HasValue)
                     {

@@ -14,7 +14,7 @@ internal sealed class WindowCaptureService : IDisposable
 {
     private readonly ConcurrentDictionary<IntPtr, WindowCaptureSession> _sessions = new();
 
-    public WindowCaptureFrame? CaptureFrame(WindowHandleInfo info, int targetColumns, int targetRows, FitMode fitMode, bool includeSource = false)
+    public WindowCaptureFrame? CaptureFrame(WindowHandleInfo info, int targetColumns, int targetRows, bool useNativeSize)
     {
         if (targetColumns <= 0 || targetRows <= 0)
         {
@@ -28,7 +28,7 @@ internal sealed class WindowCaptureService : IDisposable
         }
 
         var session = _sessions.GetOrAdd(info.Handle, h => new WindowCaptureSession(h));
-        return session.GetFrame(targetColumns, targetRows, fitMode, includeSource);
+        return session.GetFrame(targetColumns, targetRows, useNativeSize);
     }
     
     public void RemoveCache(IntPtr handle)
@@ -160,16 +160,9 @@ internal sealed class WindowCaptureService : IDisposable
         private int _latestHeight;
         private long _latestSequence;
         
-        private byte[]? _downscaleBuffer;
-        private byte[]? _sourceCopyBuffer;
-
-        // The render loop can poll faster than the ~30 Hz capture loop; re-resampling an unchanged capture is pure waste.
-        private WindowCaptureFrame? _cachedFrame;
-        private long _cachedSequence;
-        private int _cachedColumns;
-        private int _cachedRows;
-        private FitMode _cachedFitMode;
-        private bool _cachedIncludeSource;
+        // Native-sized and adapted requests can share one HWND without reusing each other's buffers.
+        private (long Sequence, WindowCaptureFrame? Frame) _nativeFrame;
+        private (long Sequence, WindowCaptureFrame? Frame) _adaptedFrame;
 
         public WindowCaptureSession(IntPtr handle)
         {
@@ -202,11 +195,8 @@ internal sealed class WindowCaptureService : IDisposable
                 TaskScheduler.Default);
         }
 
-        public WindowCaptureFrame? GetFrame(int targetColumns, int targetRows, FitMode fitMode, bool includeSource)
+        public WindowCaptureFrame? GetFrame(int targetColumns, int targetRows, bool useNativeSize)
         {
-            byte[]? bufferToProcess;
-            int width, height;
-
             lock (_lock)
             {
                 if (_latestBuffer == null || _latestWidth <= 0 || _latestHeight <= 0)
@@ -214,29 +204,29 @@ internal sealed class WindowCaptureService : IDisposable
                     return null;
                 }
 
-                if (_cachedFrame != null &&
-                    _cachedSequence == _latestSequence &&
-                    _cachedColumns == targetColumns &&
-                    _cachedRows == targetRows &&
-                    _cachedFitMode == fitMode &&
-                    _cachedIncludeSource == includeSource)
+                var (width, height) = useNativeSize
+                    ? (_latestWidth, _latestHeight)
+                    : ImageFit.GetUnframedSize(_latestWidth, _latestHeight, targetColumns, targetRows);
+                ref var cached = ref (width == _latestWidth && height == _latestHeight ? ref _nativeFrame : ref _adaptedFrame);
+                if (cached.Sequence == _latestSequence &&
+                    cached.Frame?.DownscaledWidth == width && cached.Frame.DownscaledHeight == height)
                 {
-                    return _cachedFrame;
+                    return cached.Frame;
                 }
 
-                // Downscale while holding the lock so the capture thread cannot overwrite _latestBuffer mid-read.
-                // The resample is a few ms, and the capture thread only needs the lock for its final swap.
-                width = _latestWidth;
-                height = _latestHeight;
-                bufferToProcess = _latestBuffer;
+                // Scale while holding the lock so the capture thread cannot overwrite the source.
+                byte[]? pixels = cached.Frame?.OverlayDownscaled;
+                int length = width * height * 4;
+                if (pixels == null || pixels.Length != length)
+                {
+                    pixels = new byte[length];
+                }
 
-                var frame = DownscaleToFrame(bufferToProcess, width, height, targetColumns, targetRows, fitMode, includeSource);
-                _cachedFrame = frame;
-                _cachedSequence = _latestSequence;
-                _cachedColumns = targetColumns;
-                _cachedRows = targetRows;
-                _cachedFitMode = fitMode;
-                _cachedIncludeSource = includeSource;
+                var mapping = ImageFit.GetMapping(FitMode.Stretch, _latestWidth, _latestHeight, width, height);
+                ImageFit.ResampleBgraSupersampled(_latestBuffer, _latestWidth, _latestHeight, mapping, pixels, width, height,
+                    opaque: true, parallel: width * height >= ParallelResamplePixelThreshold);
+                var frame = new WindowCaptureFrame(pixels, width, height, _latestWidth, _latestHeight);
+                cached = (_latestSequence, frame);
                 return frame;
             }
         }
@@ -454,55 +444,6 @@ internal sealed class WindowCaptureService : IDisposable
                 NativeMethods.ReleaseDC(_handle, hdcWindow);
             }
         }
-
-        private WindowCaptureFrame DownscaleToFrame(byte[] sourceBuffer, int sourceWidth, int sourceHeight, int columns, int rows, FitMode fitMode, bool includeSource)
-        {
-            int downscaledLength = rows * columns * 4;
-            if (_downscaleBuffer == null || _downscaleBuffer.Length != downscaledLength)
-            {
-                _downscaleBuffer = new byte[downscaledLength];
-            }
-            byte[] overlay = _downscaleBuffer;
-
-            byte[]? overlaySource = null;
-            if (includeSource)
-            {
-                if (_sourceCopyBuffer == null || _sourceCopyBuffer.Length != sourceBuffer.Length)
-                {
-                    _sourceCopyBuffer = new byte[sourceBuffer.Length];
-                }
-                overlaySource = _sourceCopyBuffer;
-                Buffer.BlockCopy(sourceBuffer, 0, overlaySource, 0, sourceBuffer.Length);
-            }
-            else
-            {
-                _sourceCopyBuffer = null;
-            }
-            
-            var mapping = ImageFit.GetMapping(fitMode, sourceWidth, sourceHeight, columns, rows);
-            ImageFit.ResampleBgraSupersampled(sourceBuffer, sourceWidth, sourceHeight, mapping, overlay, columns, rows,
-                opaque: true, parallel: rows * columns >= ParallelResamplePixelThreshold);
-            
-            // We must return copies or handle buffer lifecycle carefully. 
-            // WindowCaptureFrame is used by MainWindow.
-            // The OverlayDownscaled buffer is just passed to MainWindow. 
-            // MainWindow composites it immediately. 
-            // However, next call to GetFrame reuses _downscaleBuffer.
-            // If MainWindow is multithreaded or stores the frame, this is a race.
-            // MainWindow seems to use it in InjectCaptureFrames -> BuildCompositeFrame -> CopyIntoBuffer
-            // which happens sequentially in the render loop. So it should be fine to reuse the buffer 
-            // IF we assume strictly sequential usage in MainWindow.
-            
-            // But to be safe (and standard), let's copy the result to a new buffer or return a new array?
-            // WebcamCaptureService reuses the buffer:
-            // return new WebcamFrame(data.DownscaledBuffer, ...)
-            // So reusing is the established pattern here.
-            
-            return new WindowCaptureFrame(overlay, columns, rows,
-                includeSource ? overlaySource : null,
-                sourceWidth,
-                sourceHeight);
-        }
     }
 
     private static class NativeMethods
@@ -638,12 +579,11 @@ internal sealed class WindowCaptureService : IDisposable
     internal sealed class WindowCaptureFrame
     {
         public WindowCaptureFrame(byte[] overlayDownscaled, int downscaledWidth, int downscaledHeight,
-            byte[]? overlaySource, int sourceWidth, int sourceHeight)
+            int sourceWidth, int sourceHeight)
         {
             OverlayDownscaled = overlayDownscaled;
             DownscaledWidth = downscaledWidth;
             DownscaledHeight = downscaledHeight;
-            OverlaySource = overlaySource;
             SourceWidth = sourceWidth;
             SourceHeight = sourceHeight;
         }
@@ -651,7 +591,6 @@ internal sealed class WindowCaptureService : IDisposable
         public byte[] OverlayDownscaled { get; }
         public int DownscaledWidth { get; }
         public int DownscaledHeight { get; }
-        public byte[]? OverlaySource { get; }
         public int SourceWidth { get; }
         public int SourceHeight { get; }
     }

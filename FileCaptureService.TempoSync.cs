@@ -279,7 +279,9 @@ internal sealed partial class FileCaptureService
     // VideoSession keeps these members internal; expose them to AutoClip through the interface.
     private sealed partial class VideoSession
     {
-        void IAutoClipPlayback.PrimeLiveFramePipeline(int targetWidth, int targetHeight, FitMode fitMode, bool includeSource) =>
+        FileCaptureFrame? IAutoClipPlayback.CaptureFrame(int targetWidth, int targetHeight, FitMode? fitMode, bool includeSource) =>
+            CaptureVideoFrame(targetWidth, targetHeight, fitMode, includeSource);
+        void IAutoClipPlayback.PrimeLiveFramePipeline(int targetWidth, int targetHeight, FitMode? fitMode, bool includeSource) =>
             PrimeLiveFramePipeline(targetWidth, targetHeight, fitMode, includeSource);
         double IAutoClipPlayback.GetFirstDecodedFrameAgeSeconds() => GetFirstDecodedFrameAgeSeconds();
         bool IAutoClipPlayback.ActivateLivePlaybackFromFirstFrame(double mediaAgeSeconds, long frameToken, bool deferAudioRefresh) =>
@@ -300,9 +302,9 @@ internal sealed partial class FileCaptureService
         }
 
         public FileCaptureState State => _player.State;
-        public FileCaptureFrame? CaptureFrame(int targetWidth, int targetHeight, FitMode fitMode, bool includeSource) =>
+        public FileCaptureFrame? CaptureFrame(int targetWidth, int targetHeight, FitMode? fitMode, bool includeSource) =>
             _player.CaptureFrameSafely(targetWidth, targetHeight, fitMode, includeSource);
-        public void PrimeLiveFramePipeline(int targetWidth, int targetHeight, FitMode fitMode, bool includeSource) =>
+        public void PrimeLiveFramePipeline(int targetWidth, int targetHeight, FitMode? fitMode, bool includeSource) =>
             _player.Prime(targetWidth, targetHeight, fitMode);
         public bool ConsumeEnded() => false;
         public double GetFirstDecodedFrameAgeSeconds() => 0;
@@ -405,7 +407,7 @@ internal sealed partial class FileCaptureService
         /// <see cref="CaptureFrame"/> for the render thread: an unexpected failure marks
         /// this player failed (callers fall back) instead of escaping into the frame loop.
         /// </summary>
-        public FileCaptureFrame? CaptureFrameSafely(int targetWidth, int targetHeight, FitMode fitMode, bool includeSource)
+        public FileCaptureFrame? CaptureFrameSafely(int targetWidth, int targetHeight, FitMode? fitMode, bool includeSource)
         {
             try
             {
@@ -427,7 +429,7 @@ internal sealed partial class FileCaptureService
         /// Queues a background cache fill for a loop that is not playing yet (AutoClip
         /// playlists), so later clips start from RAM without a decoder.
         /// </summary>
-        public static void Prefetch(string path, TempoSyncSettings settings, int targetWidth, int targetHeight, FitMode fitMode)
+        public static void Prefetch(string path, TempoSyncSettings settings, int targetWidth, int targetHeight, FitMode? fitMode)
         {
             if (LoopFrameCache.BudgetBytes <= 0)
             {
@@ -545,7 +547,7 @@ internal sealed partial class FileCaptureService
         }
 
         /// <summary>Keeps the decoder following the beat without publishing a frame (AutoClip pre-open).</summary>
-        public void Prime(int targetWidth, int targetHeight, FitMode fitMode)
+        public void Prime(int targetWidth, int targetHeight, FitMode? fitMode)
         {
             lock (_sync)
             {
@@ -562,7 +564,7 @@ internal sealed partial class FileCaptureService
             }
         }
 
-        public FileCaptureFrame? CaptureFrame(int targetWidth, int targetHeight, FitMode fitMode, bool includeSource)
+        public FileCaptureFrame? CaptureFrame(int targetWidth, int targetHeight, FitMode? fitMode, bool includeSource)
         {
             if (targetWidth <= 0 || targetHeight <= 0)
             {
@@ -619,12 +621,12 @@ internal sealed partial class FileCaptureService
                     return null;
                 }
 
-                if (key.Width == targetWidth && key.Height == targetHeight)
+                if (fitMode == null || (key.Width == targetWidth && key.Height == targetHeight))
                 {
                     return new FileCaptureFrame(
                         _displayedBuffer,
-                        targetWidth,
-                        targetHeight,
+                        key.Width,
+                        key.Height,
                         includeSource ? _displayedBuffer : null,
                         includeSource ? key.Width : NativeWidth,
                         includeSource ? key.Height : NativeHeight,
@@ -644,11 +646,11 @@ internal sealed partial class FileCaptureService
                     _downscaledHeight != targetHeight ||
                     _downscaledFit != fitMode)
                 {
-                    Downscale(_displayedBuffer, key.Width, key.Height, _downscaled, targetWidth, targetHeight, fitMode);
+                    Downscale(_displayedBuffer, key.Width, key.Height, _downscaled, targetWidth, targetHeight, fitMode.Value);
                     _downscaledFrame = _displayedAbsoluteFrame;
                     _downscaledWidth = targetWidth;
                     _downscaledHeight = targetHeight;
-                    _downscaledFit = fitMode;
+                    _downscaledFit = fitMode.Value;
                 }
 
                 return new FileCaptureFrame(
@@ -698,7 +700,7 @@ internal sealed partial class FileCaptureService
             }
         }
 
-        private bool TryPrepareNoLock(int targetWidth, int targetHeight, FitMode fitMode)
+        private bool TryPrepareNoLock(int targetWidth, int targetHeight, FitMode? fitMode)
         {
             if (_disposed || _failed)
             {
@@ -783,21 +785,22 @@ internal sealed partial class FileCaptureService
             return true;
         }
 
-        private LoopFrameKey BuildKey(int targetWidth, int targetHeight, FitMode fitMode)
+        private LoopFrameKey BuildKey(int targetWidth, int targetHeight, FitMode? fitMode)
         {
             VideoSession.VideoProbeInfo probe = _probe!.Value;
-            FitMode normalized = ImageFit.Normalize(fitMode);
+            FitMode? normalized = fitMode.HasValue ? ImageFit.Normalize(fitMode.Value) : null;
             bool direct = (normalized is FitMode.Fill or FitMode.Fit or FitMode.Stretch) &&
                           targetWidth <= probe.Width &&
                           targetHeight <= probe.Height;
             if (direct)
             {
-                return new LoopFrameKey(_path, targetWidth, targetHeight, normalized, Direct: true);
+                return new LoopFrameKey(_path, targetWidth, targetHeight, normalized.GetValueOrDefault(), Direct: true);
             }
 
             // Other fit modes (and upscales) decode near native size and scale on the CPU.
-            int width = probe.Width;
-            int height = probe.Height;
+            var (width, height) = fitMode == null
+                ? ImageFit.GetUnframedSize(probe.Width, probe.Height, targetWidth, targetHeight)
+                : (probe.Width, probe.Height);
             if (width > MaxDirectProcessWidth || height > MaxDirectProcessHeight)
             {
                 double scale = Math.Min(MaxDirectProcessWidth / (double)width, MaxDirectProcessHeight / (double)height);
@@ -1793,8 +1796,8 @@ internal sealed partial class FileCaptureService
     private interface IAutoClipPlayback : IDisposable
     {
         FileCaptureState State { get; }
-        FileCaptureFrame? CaptureFrame(int targetWidth, int targetHeight, FitMode fitMode, bool includeSource);
-        void PrimeLiveFramePipeline(int targetWidth, int targetHeight, FitMode fitMode, bool includeSource);
+        FileCaptureFrame? CaptureFrame(int targetWidth, int targetHeight, FitMode? fitMode, bool includeSource);
+        void PrimeLiveFramePipeline(int targetWidth, int targetHeight, FitMode? fitMode, bool includeSource);
         bool ConsumeEnded();
         double GetFirstDecodedFrameAgeSeconds();
         bool ActivateLivePlaybackFromFirstFrame(double mediaAgeSeconds, long frameToken, bool deferAudioRefresh = false);

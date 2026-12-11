@@ -51,6 +51,12 @@ internal static class ImageFit
 {
     public static FitMode Normalize(FitMode mode) => mode == FitMode.Span ? FitMode.Fill : mode;
 
+    public static (int Width, int Height) GetUnframedSize(int sourceWidth, int sourceHeight, int targetWidth, int targetHeight)
+    {
+        double scale = Math.Min(1.0, Math.Max(targetWidth / (double)sourceWidth, targetHeight / (double)sourceHeight));
+        return (Math.Max(1, (int)Math.Round(sourceWidth * scale)), Math.Max(1, (int)Math.Round(sourceHeight * scale)));
+    }
+
     public static FitMapping GetMapping(FitMode mode, int sourceWidth, int sourceHeight, int destWidth, int destHeight)
     {
         mode = Normalize(mode);

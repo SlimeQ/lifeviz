@@ -556,6 +556,8 @@ dotnet bin/Release/net9.0-windows/lifeviz.dll --smoke-test simulation-blending
 dotnet bin/Release/net9.0-windows/lifeviz.dll --smoke-test group-transparency
 ```
 
+Run `dotnet bin\Release\net9.0-windows\lifeviz.dll --smoke-test capture-fit` to check Fit and Fill for a shared window capture and an FFmpeg-backed AutoClip, at the root and inside a group on both compositors.
+
 The isolated blending smoke exercises both compositors, all 64 simulation/group blend combinations, shared inputs, ordered clipping, stacked groups over successive frames, fresh Life input in a nested group with a different aspect ratio, first-child output sizing, more than eight outputs, empty/disabled groups, editor live/draft controls, and scene roundtrips. It writes `smoke-simulation-blending-editor.png` beside the executable for visual inspection. No saved user scene is loaded or modified. The group-transparency smoke checks the resolved group alpha and its subsequent Normal blend over the input stack separately.
 
 

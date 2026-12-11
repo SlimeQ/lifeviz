@@ -987,9 +987,9 @@ public partial class LayerEditorWindow : Window
         }
 
         var source = ResolveSourceContext(sender);
-        if (source != null)
+        if (source != null && e.AddedItems.Count > 0 && e.AddedItems[0] is LayerEditorOption option)
         {
-            _owner.UpdateSourceFitMode(source.Id, source.FitMode);
+            _owner.UpdateSourceFitMode(source.Id, option.Value);
         }
     }
 

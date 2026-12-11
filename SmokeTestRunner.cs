@@ -190,6 +190,7 @@ internal static partial class SmokeTestRunner
                 "datamosh-transparency" => RunGroupTransparencySmokeTest(datamosh: true),
                 "sim-group-pixel-sort-color" => RunSimGroupPixelSortColorSmokeTest(),
                 "group-transparency" => RunGroupTransparencySmokeTest(),
+                "capture-fit" => RunCaptureFitSmokeTest(),
                 "simulation-blending" => RunSimulationBlendingSmokeTest(),
                 "gpu-injection-mode" => RunGpuInjectionModeSmokeTest(),
                 "gpu-file-injection-mode" => RunGpuFileInjectionModeSmokeTest(smokeVideoPath),
@@ -450,6 +451,13 @@ internal static partial class SmokeTestRunner
     {
         var window = new MainWindow();
         try { return window.RunSimulationBlendingSmoke() ? 0 : 1; }
+        finally { window.Close(); }
+    }
+
+    private static int RunCaptureFitSmokeTest()
+    {
+        var window = new MainWindow();
+        try { return window.RunCaptureFitSmoke() ? 0 : 1; }
         finally { window.Close(); }
     }
 
