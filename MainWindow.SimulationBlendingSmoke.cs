@@ -209,7 +209,86 @@ public partial class MainWindow
         if (restored.BlendMode != "Screen" || Math.Abs(restored.Opacity - 0.4) > 0.001 ||
             restored.SimulationLayers[0].BlendMode != "Normal")
             throw new InvalidOperationException("Independent group/simulation settings failed scene roundtrip.");
-        Logger.Info("Simulation blending smoke passed: shared CPU/GPU input, all 64 blend combinations, ordering, opacity, stacked groups, nine outputs, empty/disabled groups.");
+        // A square branch can carry a narrower composite than the scene's Life grid.
+        var square = CaptureSource.CreateFile("square-fixture", "Square input", height, height);
+        square.BlendMode = BlendMode.Normal;
+        square.FitMode = FitMode.Stretch;
+        var life = new SimulationLayerSpec
+        {
+            Id = Guid.NewGuid(), Name = "Nested Life", LayerType = SimulationLayerType.Life,
+            Enabled = true, LifeMode = GameOfLifeEngine.LifeMode.NaiveGrayscale,
+            InjectionMode = GameOfLifeEngine.InjectionMode.Threshold, InputFunction = SimulationInputFunction.Direct,
+            ThresholdMin = 0.5, ThresholdMax = 1, BlendMode = BlendMode.Normal, LifeOpacity = 1
+        };
+        var nestedSim = CaptureSource.CreateSimulationGroup("Nested simulation");
+        nestedSim.BlendMode = BlendMode.Normal;
+        nestedSim.SimulationLayers.Add(life);
+        var layerGroup = CaptureSource.CreateGroup("Square Layer Group");
+        layerGroup.BlendMode = BlendMode.Normal;
+        layerGroup.Children.AddRange([square, nestedSim]);
+        _sources.Clear();
+        _sources.AddRange([CaptureSource.CreateColorPlane(0, 0, 0, "Scene backdrop"), layerGroup]);
+        _sources[0].EnsureColorPlaneFrame();
+        if (width == height) throw new InvalidOperationException("The nested Life fixture requires mismatched dimensions.");
+
+        bool HasLifeNear(byte[] pixels, int columns, int row, int col)
+        {
+            for (int y = row - 3; y <= row + 4; y++)
+                for (int x = col - 7; x <= col + 7; x++)
+                {
+                    int index = (y * columns + x) * 4;
+                    if (pixels[index] != 0 || pixels[index + 1] != 0 || pixels[index + 2] != 0) return true;
+                }
+            return false;
+        }
+
+        foreach (bool gpu in new[] { true, false })
+        {
+            ResetEngines();
+            var state = FindSimulationNode(life.Id)!;
+            int sampleRow = height / 2;
+            for (int frame = 0; frame < 2; frame++)
+            {
+                int inputCol = height * (frame == 0 ? 1 : 3) / 4;
+                int sceneCol = width * (frame == 0 ? 1 : 3) / 4;
+                var pixels = BuildSmokeSolidBgra(height, height, 0, 0, 0);
+                for (int y = sampleRow; y < sampleRow + 2; y++)
+                    for (int x = inputCol - 2; x <= inputCol + 2; x++)
+                        for (int channel = 0; channel < 3; channel++)
+                            pixels[(y * height + x) * 4 + channel] = 255;
+                square.LastFrame = new SourceFrame(pixels, height, height, null, height, height);
+                state.TimeSinceLastStep = 1;
+                var before = Read(state);
+                Render(gpu, 1);
+                var after = Read(state);
+                if (HasLifeNear(before, width, sampleRow, sceneCol) ||
+                    !HasLifeNear(after, width, sampleRow, sceneCol))
+                    throw new InvalidOperationException($"Nested Life did not inject the new square input in frame {frame} (GPU={gpu}).");
+                if (nestedSim.LastFrame?.DownscaledWidth != height || nestedSim.LastFrame.DownscaledHeight != height)
+                    throw new InvalidOperationException("Nested Life changed the Layer Group's output aspect.");
+                if (!HasLifeNear(nestedSim.LastFrame.Downscaled, height, sampleRow, inputCol))
+                    throw new InvalidOperationException($"Nested Life did not display at the input's position in frame {frame} (GPU={gpu}).");
+            }
+
+        }
+
+        // A first-child Sim Group gives its branch the default 16:9 aspect.
+        // Use a taller grid here so that the branch still differs from the grid.
+        layerGroup.Children.Reverse();
+        ApplyDimensions(144, 24, 4.0 / 3.0, persist: false);
+        var tallerGrid = GetReferenceSimulationEngine();
+        int branchWidth = tallerGrid.Columns;
+        int branchHeight = (int)Math.Round(branchWidth / DefaultAspectRatio);
+        if (branchHeight >= tallerGrid.Rows)
+            throw new InvalidOperationException("The first-child Sim Group fixture requires mismatched dimensions.");
+        ResetEngines();
+        foreach (bool gpu in new[] { true, false })
+        {
+            Render(gpu);
+            if (nestedSim.LastFrame?.DownscaledWidth != branchWidth || nestedSim.LastFrame.DownscaledHeight != branchHeight)
+                throw new InvalidOperationException($"A first-child Sim Group did not publish at its parent group's size (GPU={gpu}).");
+        }
+        Logger.Info("Simulation blending smoke passed: shared CPU/GPU input, nested Life updates at a different aspect, all 64 blend combinations, ordering, opacity, stacked groups, nine outputs, empty/disabled groups.");
         return true;
     }
 }

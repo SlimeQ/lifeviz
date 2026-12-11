@@ -61,6 +61,7 @@ public partial class MainWindow
         private const long MaxCachedSourceResourceBytes = 64L * 1024 * 1024;
 
         private readonly MainWindow _owner;
+        private CaptureSource? _resampleSource;
         private object _sync = new();
         private GpuSharedDevice? _sharedDevice;
 
@@ -380,6 +381,21 @@ public partial class MainWindow
                 firstLayer,
                 ref downscaledBuffer,
                 includeCpuReadback, preserveGroupCoverage);
+        }
+
+        public CompositeFrame? ResamplePremultipliedSurface(CompositeFrame input, int width, int height)
+        {
+            if (_resampleSource == null)
+            {
+                _resampleSource = CaptureSource.CreateGroup();
+                _resampleSource.BlendMode = BlendMode.Normal;
+                _resampleSource.FitMode = FitMode.Stretch;
+            }
+
+            byte[]? noReadback = null;
+            return ComposeCompositeFrameOntoSurface(null, input, _resampleSource, width, height,
+                animationTime: 0, firstLayer: true, ref noReadback, includeCpuReadback: false,
+                preserveGroupCoverage: true);
         }
 
         public CompositeFrame? CreateCompositeFrameFromSurface(

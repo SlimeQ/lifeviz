@@ -368,6 +368,8 @@ public partial class MainWindow : Window
     private readonly GpuSourceCompositor _inlineGpuSourceCompositor;
     private readonly List<GpuSourceCompositor> _nestedInlineGpuSourceCompositors = new();
     private readonly GpuSimulationGroupCompositor _gpuSimulationGroupCompositor;
+    private GpuSourceCompositor? _inlineSimulationInputResampler;
+    private byte[]? _inlineSimulationInputPixels;
     private readonly GpuPresentationSurfaceSnapshotter _inlineGpuPresentationSnapshotter;
     private int _pendingInlineSimulationStepsThisFrame;
     private DateTime _lastInlinePresentationFallbackLogUtc = DateTime.MinValue;
@@ -522,6 +524,7 @@ public partial class MainWindow : Window
             foreach (var compositor in _nestedInlineGpuSourceCompositors) compositor.Dispose();
             _nestedInlineGpuSourceCompositors.Clear();
             _gpuSimulationGroupCompositor.Dispose();
+            _inlineSimulationInputResampler?.Dispose();
             _inlineGpuPresentationSnapshotter.Dispose();
             foreach (var backend in EnumerateSimulationLeafLayers(_simulationLayers).Select(layer => layer.Engine).OfType<ISimulationBackend>().Distinct())
             {
@@ -14721,6 +14724,8 @@ public partial class MainWindow : Window
                 var simulationComposite = BuildInlineSimulationGroupCompositeFrameGpu(
                     source,
                     currentComposite,
+                    downscaledWidth,
+                    downscaledHeight,
                     simulationStepsThisFrame,
                     ref injectedAnyLayer,
                     ref steppedPassCount);
@@ -14947,6 +14952,8 @@ public partial class MainWindow : Window
                 var simulationComposite = BuildInlineSimulationGroupCompositeFrameCpu(
                     source,
                     currentComposite,
+                    downscaledWidth,
+                    downscaledHeight,
                     simulationStepsThisFrame,
                     ref injectedAnyLayer,
                     ref steppedPassCount);
@@ -15043,15 +15050,38 @@ public partial class MainWindow : Window
             : null;
     }
 
-    private CompositeFrame PrepareInlineSimulationGroupInput(CompositeFrame? input)
+    private CompositeFrame? PrepareInlineSimulationGroupInput(CompositeFrame? input)
     {
+        var engine = GetReferenceSimulationEngine();
+        int width = engine.Columns;
+        int height = engine.Rows;
         if (input == null)
         {
-            var engine = GetReferenceSimulationEngine();
-            input = new CompositeFrame(new byte[engine.Columns * engine.Rows * 4], engine.Columns, engine.Rows);
+            input = new CompositeFrame(new byte[width * height * 4], width, height);
         }
-        // Pixel Sort/Bitwise still need GPU input when the scene was composed
-        // on CPU. Upload the exact lower stack, including its alpha.
+        else if (input.DownscaledWidth != width || input.DownscaledHeight != height)
+        {
+            // A nested group keeps its own output aspect. Normalize only the
+            // injection input, using scratch separate from the visible composite.
+            if (input.GpuSurface != null)
+            {
+                _inlineSimulationInputResampler ??= new GpuSourceCompositor(this);
+                var resized = _inlineSimulationInputResampler.ResamplePremultipliedSurface(input, width, height);
+                if (resized != null) return resized;
+            }
+
+            if (input.Downscaled.Length < input.DownscaledWidth * input.DownscaledHeight * 4) return null;
+            int requiredLength = width * height * 4;
+            if (_inlineSimulationInputPixels == null || _inlineSimulationInputPixels.Length != requiredLength)
+                _inlineSimulationInputPixels = new byte[requiredLength];
+
+            var mapping = ImageFit.GetMapping(FitMode.Stretch, input.DownscaledWidth, input.DownscaledHeight, width, height);
+            ImageFit.ResampleBgraSupersampled(input.Downscaled, input.DownscaledWidth, input.DownscaledHeight,
+                mapping, _inlineSimulationInputPixels, width, height, opaque: false, parallel: width * height >= 640 * 360);
+            input = new CompositeFrame(_inlineSimulationInputPixels, width, height);
+        }
+
+        // GPU-only effects still need a surface when the scene was composed on CPU.
         if (input.GpuSurface == null && input.Downscaled.Length >= input.DownscaledWidth * input.DownscaledHeight * 4)
         {
             var surface = _gpuSimulationGroupCompositor.UploadInputSurface(
@@ -15065,6 +15095,8 @@ public partial class MainWindow : Window
     private CompositeFrame? BuildInlineSimulationGroupCompositeFrameGpu(
         CaptureSource source,
         CompositeFrame? inputComposite,
+        int width,
+        int height,
         int simulationStepsThisFrame,
         ref bool injectedAnyLayer,
         ref int steppedPassCount)
@@ -15131,20 +15163,6 @@ public partial class MainWindow : Window
             return inputComposite;
         }
 
-        int width;
-        int height;
-        if (inputComposite != null)
-        {
-            width = inputComposite.DownscaledWidth;
-            height = inputComposite.DownscaledHeight;
-        }
-        else
-        {
-            var referenceEngine = GetReferenceSimulationEngine();
-            width = referenceEngine.Columns;
-            height = referenceEngine.Rows;
-        }
-
         var activeLayerEntries = new List<SimulationPresentationLayerData>(enabledLayers.Length);
         foreach (var layer in enabledLayers)
         {
@@ -15164,7 +15182,7 @@ public partial class MainWindow : Window
             // Resolve already-stepped outputs on CPU, then upload/blend the group.
             // Never restart injection for the whole stack on this fallback.
             return BuildInlineSimulationGroupCompositeFrameCpu(
-                source, inputComposite, 0, ref injectedAnyLayer, ref steppedPassCount);
+                source, inputComposite, width, height, 0, ref injectedAnyLayer, ref steppedPassCount);
         }
 
         byte[]? groupBuffer = source.CompositeDownscaledBuffer;
@@ -15210,6 +15228,8 @@ public partial class MainWindow : Window
     private CompositeFrame? BuildInlineSimulationGroupCompositeFrameCpu(
         CaptureSource source,
         CompositeFrame? inputComposite,
+        int width,
+        int height,
         int simulationStepsThisFrame,
         ref bool injectedAnyLayer,
         ref int steppedPassCount)
@@ -15276,21 +15296,7 @@ public partial class MainWindow : Window
             return inputComposite;
         }
 
-        int width;
-        int height;
         byte[]? targetBuffer = source.CompositeDownscaledBuffer;
-        if (inputComposite != null)
-        {
-            width = inputComposite.DownscaledWidth;
-            height = inputComposite.DownscaledHeight;
-        }
-        else
-        {
-            var referenceEngine = GetReferenceSimulationEngine();
-            width = referenceEngine.Columns;
-            height = referenceEngine.Rows;
-        }
-
         int requiredLength = width * height * 4;
         if (targetBuffer == null || targetBuffer.Length != requiredLength)
         {
