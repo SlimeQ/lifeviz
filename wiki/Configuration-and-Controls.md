@@ -148,6 +148,10 @@ Select a Sim Group in the Scene Editor and choose **Add Fluid Ink**, **Add Time 
 
 Live Mode applies these controls immediately; draft mode waits for Apply. Set the group's Layer Blend to Normal to audition a processed image directly. Randomize resets history/fields; disable holds state. Scene projects use version 16. See [Field Simulations](Field-Simulations.md) for ranges, defaults, example setups, and history/performance limits.
 
+## MilkDrop 3 Live
+
+Choose **MilkDrop 3 Live** in the Scene Editor's root or child controls, or **Sources → Add MilkDrop 3 Live**. Select the live layer to check status, open the separately installed player with **Open MilkDrop 3...**, or send a `.milk`, `.milk2` or `.milk3` file with **Load Preset...**. The Sources submenu offers the same actions. Apply drafts before using these controls. Choose the audio input in MilkDrop and keep its window unminimized. See [MilkDrop 3 Live](MilkDrop-projectM.md#milkdrop-3-live) for shared playback and recording limits.
+
 ## MilkDrop / projectM
 
 The preset picker starts paused to avoid competing with live output. Uncheck **Pause preview** to audition selections from either list, including imported files. **Use demo audio** auditions visuals with a silent beat; turn it off to use the selected Audio Source. **Pause preview** and **Restart preview** control only the audition. Previewing also works in draft mode and does not modify the playing layer or playlist.

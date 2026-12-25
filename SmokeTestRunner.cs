@@ -210,6 +210,8 @@ internal static partial class SmokeTestRunner
                 "layer-transform-controls" => RunLayerTransformControlsSmokeTest(),
                 "color-plane" => RunColorPlaneSmokeTest(),
                 "projectm" => RunProjectMSmokeTest(),
+                "milkdrop3" => RunMilkDrop3SmokeTest(),
+                "milkdrop3-live" => RunMilkDrop3SmokeTest(requireVideo: true),
                 "chroma-key" => RunChromaKeySmokeTest(),
                 "gpu-sim" => RunGpuSimulationSmokeTest(),
                 "gpu-source" => RunGpuSourceCompositeSmokeTest(),

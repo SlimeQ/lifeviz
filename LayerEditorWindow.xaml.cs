@@ -50,6 +50,10 @@ public partial class LayerEditorWindow : Window
         {
             RefreshSelectedVideoTransportState();
             RefreshReactiveMappingStatus();
+            if (_viewModel.SelectedSource is { IsMilkDrop3: true } source)
+                MilkDrop3Status.Text = _viewModel.LiveMode
+                    ? _owner.MilkDrop3StatusText(source.Id)
+                    : "Apply the draft to connect to MilkDrop 3.";
         };
         _videoTransportTimer.Start();
         Closed += (_, _) => _videoTransportTimer.Stop();
@@ -2532,6 +2536,8 @@ public partial class LayerEditorWindow : Window
         {
             case LayerEditorSourceKind.ProjectM:
                 return new LayerEditorSource { Id = Guid.NewGuid(), Kind = kind, DisplayName = "MilkDrop / projectM", BlendMode = "Normal", FitMode = "Stretch", ProjectM = ProjectMLibrary.Defaults() };
+            case LayerEditorSourceKind.MilkDrop3:
+                return new LayerEditorSource { Id = Guid.NewGuid(), Kind = kind, DisplayName = "MilkDrop 3 Live", BlendMode = "Normal", FitMode = "Fill" };
 
             case LayerEditorSourceKind.Group:
                 return new LayerEditorSource

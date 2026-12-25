@@ -6682,6 +6682,7 @@ public partial class MainWindow : Window
         SourcesMenu.Items.Add(BuildAddLayerGroupMenuItem(null));
         SourcesMenu.Items.Add(BuildAddColorPlaneMenuItem(null));
         SourcesMenu.Items.Add(BuildAddProjectMMenuItem(null));
+        SourcesMenu.Items.Add(BuildAddMilkDrop3MenuItem(null));
         SourcesMenu.Items.Add(BuildAddWindowMenuItem(null));
         SourcesMenu.Items.Add(BuildAddWebcamMenuItem(null));
         SourcesMenu.Items.Add(BuildAddFileMenuItem(null));
@@ -7387,6 +7388,7 @@ public partial class MainWindow : Window
             sourceItem.Items.Add(BuildAddLayerGroupMenuItem(source));
             sourceItem.Items.Add(BuildAddColorPlaneMenuItem(source));
             sourceItem.Items.Add(BuildAddProjectMMenuItem(source));
+            sourceItem.Items.Add(BuildAddMilkDrop3MenuItem(source));
             sourceItem.Items.Add(BuildAddWindowMenuItem(source));
             sourceItem.Items.Add(BuildAddWebcamMenuItem(source));
             sourceItem.Items.Add(BuildAddFileMenuItem(source));
@@ -7429,6 +7431,7 @@ public partial class MainWindow : Window
 
         var animationsMenu = BuildAnimationsMenu(source);
         if (source.Type == CaptureSource.SourceType.ProjectM) AddProjectMContextControls(sourceItem, source);
+        if (source.Type == CaptureSource.SourceType.MilkDrop3) AddMilkDrop3ContextControls(sourceItem, source);
         MenuItem? colorPlaneColorItem = source.Type == CaptureSource.SourceType.ColorPlane
             ? BuildColorPlaneColorMenuItem(source)
             : null;
@@ -8971,6 +8974,12 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (!effectivelyEnabled && source.Type == CaptureSource.SourceType.MilkDrop3)
+        {
+            source.DisconnectMilkDrop3();
+            return;
+        }
+
         if (!effectivelyEnabled && source.Type == CaptureSource.SourceType.Window && source.Window != null)
         {
             _windowCapture.RemoveCache(source.Window.Handle);
@@ -10138,6 +10147,10 @@ public partial class MainWindow : Window
         {
             source.ProjectMPlayback?.Dispose();
             source.ProjectMPlayback = null;
+        }
+        else if (source.Type == CaptureSource.SourceType.MilkDrop3)
+        {
+            source.DisconnectMilkDrop3();
         }
         else if (source.Type == CaptureSource.SourceType.AutoClip)
         {
@@ -11730,18 +11743,20 @@ public partial class MainWindow : Window
             SourceFrame? frame = null;
             try
             {
-                if (source.Type == CaptureSource.SourceType.Window && source.Window != null)
+                if (source.Type == CaptureSource.SourceType.MilkDrop3 || (source.Type == CaptureSource.SourceType.Window && source.Window != null))
                 {
                     var referenceEngine = GetReferenceSimulationEngine();
                     long windowCaptureStamp = BeginProfileStamp();
-                    var windowFrame = _windowCapture.CaptureFrame(source.Window, referenceEngine.Columns, referenceEngine.Rows,
-                        useNativeSize: source.FitMode is FitMode.Center or FitMode.Tile);
+                    bool useNativeSize = source.FitMode is FitMode.Center or FitMode.Tile;
+                    var windowFrame = source.Type == CaptureSource.SourceType.MilkDrop3
+                        ? (source.MilkDrop3 ??= new MilkDrop3Session()).Capture(referenceEngine.Columns, referenceEngine.Rows, useNativeSize)
+                        : _windowCapture.CaptureFrame(source.Window!, referenceEngine.Columns, referenceEngine.Rows, useNativeSize);
                     EndProfileStamp("capture_window_frame_ms", windowCaptureStamp);
                     if (windowFrame != null)
                     {
                         frame = new SourceFrame(windowFrame.OverlayDownscaled, windowFrame.DownscaledWidth, windowFrame.DownscaledHeight,
                             null, windowFrame.SourceWidth, windowFrame.SourceHeight);
-                        source.Window = source.Window.WithDimensions(windowFrame.SourceWidth, windowFrame.SourceHeight);
+                        source.Window = source.Window?.WithDimensions(windowFrame.SourceWidth, windowFrame.SourceHeight);
                         source.HasError = false;
                         source.MissedFrames = 0;
                         if (!source.FirstFrameReceived)
@@ -11897,6 +11912,12 @@ public partial class MainWindow : Window
                     continue;
                 }
 
+                if (source.Type == CaptureSource.SourceType.MilkDrop3)
+                {
+                    source.LastFrame = null;
+                    source.FirstFrameReceived = false;
+                    continue;
+                }
                 if (source.Type == CaptureSource.SourceType.Window)
                 {
                     source.MissedFrames++;
@@ -14636,7 +14657,7 @@ public partial class MainWindow : Window
         bool multiply = blendMode == BlendMode.Multiply;
         return (blendMode, new KeyingSettings(keyEnabled && normal, normal || multiply || preserveGroupCoverage || source.Type == CaptureSource.SourceType.Group, keyR, keyG, keyB, keyTolerance,
             source.Type is CaptureSource.SourceType.Group or CaptureSource.SourceType.SimGroup,
-            opaqueInput: (preserveGroupCoverage || multiply) && (source.Type is CaptureSource.SourceType.Window or CaptureSource.SourceType.Webcam)));
+            opaqueInput: (preserveGroupCoverage || multiply) && (source.Type is CaptureSource.SourceType.Window or CaptureSource.SourceType.Webcam or CaptureSource.SourceType.MilkDrop3)));
     }
 
     internal static bool RunAutoClipVideoOverrideResolutionSmoke(FileCaptureService.AutoClipSession session, string path)
@@ -21053,6 +21074,7 @@ public partial class MainWindow : Window
                     CaptureSource.SourceType.File => LayerEditorSourceKind.File,
                     CaptureSource.SourceType.ColorPlane => LayerEditorSourceKind.ColorPlane,
                     CaptureSource.SourceType.ProjectM => LayerEditorSourceKind.ProjectM,
+                    CaptureSource.SourceType.MilkDrop3 => LayerEditorSourceKind.MilkDrop3,
                     CaptureSource.SourceType.MoviePlaylist => LayerEditorSourceKind.MoviePlaylist,
                     CaptureSource.SourceType.VideoSequence => LayerEditorSourceKind.VideoSequence,
                     CaptureSource.SourceType.AutoClip => LayerEditorSourceKind.AutoClip,
@@ -21344,6 +21366,8 @@ public partial class MainWindow : Window
 
             case LayerEditorSourceKind.ProjectM:
                 return CreateProjectMSource(model.ProjectM, model.DisplayName);
+            case LayerEditorSourceKind.MilkDrop3:
+                return CaptureSource.CreateMilkDrop3(model.DisplayName);
 
             case LayerEditorSourceKind.ColorPlane:
             {
@@ -21772,6 +21796,9 @@ public partial class MainWindow : Window
 
                 case CaptureSource.SourceType.ProjectM:
                     restored = CreateProjectMSource(config.ProjectM ?? new ProjectMSettings(), config.DisplayName);
+                    break;
+                case CaptureSource.SourceType.MilkDrop3:
+                    restored = CaptureSource.CreateMilkDrop3(config.DisplayName);
                     break;
 
                 case CaptureSource.SourceType.ColorPlane:
@@ -22213,7 +22240,8 @@ public partial class MainWindow : Window
             AutoClip,
             Group,
             SimGroup,
-            ProjectM
+            ProjectM,
+            MilkDrop3
         }
 
         private CaptureSource(SourceType type, WindowHandleInfo? window, string? webcamId, string? filePath, string displayName, int? fileWidth, int? fileHeight)

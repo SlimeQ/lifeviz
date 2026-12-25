@@ -20,7 +20,8 @@ internal enum LayerEditorSourceKind
     Group,
     SimGroup,
     Youtube,
-    ProjectM
+    ProjectM,
+    MilkDrop3
 }
 
 internal enum LayerSwitcherChildState
@@ -608,6 +609,7 @@ internal sealed class LayerEditorSource : LayerEditorNotify
                 OnPropertyChanged(nameof(IsFile));
                 OnPropertyChanged(nameof(IsColorPlane));
                 OnPropertyChanged(nameof(IsProjectM));
+                OnPropertyChanged(nameof(IsMilkDrop3));
                 OnPropertyChanged(nameof(CanDriveAspect));
                 OnPropertyChanged(nameof(SupportsKeying));
                 OnPropertyChanged(nameof(IsVideo));
@@ -1126,6 +1128,7 @@ internal sealed class LayerEditorSource : LayerEditorNotify
         set { if (SetField(ref _projectM, value)) NotifyCrateChanged(); }
     }
     public bool IsProjectM => Kind == LayerEditorSourceKind.ProjectM;
+    public bool IsMilkDrop3 => Kind == LayerEditorSourceKind.MilkDrop3;
     public bool IsColorPlane => Kind == LayerEditorSourceKind.ColorPlane;
     public bool CanDriveAspect => !IsColorPlane && !IsProjectM &&
                                   (!IsGroup || !GroupCanvas.IsAuto || Children.Count == 0 || Children.Any(child => child.CanDriveAspect));
@@ -1174,6 +1177,7 @@ internal sealed class LayerEditorSource : LayerEditorNotify
         LayerEditorSourceKind.File => "File",
         LayerEditorSourceKind.ColorPlane => "Color Plane",
         LayerEditorSourceKind.ProjectM => "MilkDrop / projectM",
+        LayerEditorSourceKind.MilkDrop3 => "MilkDrop 3 Live",
         LayerEditorSourceKind.Youtube => "YouTube",
         LayerEditorSourceKind.MoviePlaylist => "Movie Playlist",
         LayerEditorSourceKind.VideoSequence => "Video Sequence",
@@ -1193,6 +1197,7 @@ internal sealed class LayerEditorSource : LayerEditorNotify
         LayerEditorSourceKind.Window => string.IsNullOrWhiteSpace(WindowTitle) ? "Window source" : WindowTitle,
         LayerEditorSourceKind.Webcam => string.IsNullOrWhiteSpace(WebcamId) ? "Any available camera" : "Camera layer",
         LayerEditorSourceKind.File => string.IsNullOrWhiteSpace(FilePath) ? "File source" : FilePath,
+        LayerEditorSourceKind.MilkDrop3 => "Live output from the MilkDrop 3 app",
         LayerEditorSourceKind.ProjectM when UsesCrate => $"{ProjectM.Order} | {ProjectM.Advance}",
         LayerEditorSourceKind.ProjectM => $"{ProjectM.Presets.Count} presets | {ProjectM.Order} | {ProjectM.Advance}",
         LayerEditorSourceKind.ColorPlane => string.IsNullOrWhiteSpace(ColorHex) ? "Solid color" : ColorHex,

@@ -10,6 +10,19 @@ The layer has the usual enable, opacity, scale, blend, keying and animation
 controls. It can sit above or below media and feed a simulation group.
 It fills the scene canvas and does not select a new scene aspect ratio.
 
+## MilkDrop 3 Live
+
+For [MilkDrop 3.40](https://github.com/milkdrop2077/MilkDrop3#history) buffer shaders and double presets, use the separate **MilkDrop 3 Live** source.
+
+1. Install the Windows player from [MilkDrop 3](https://milkdrop3.com/). LifeViz ships without the player and its assets. The publisher reserves commercial and professional use for the PRO license.
+2. Start **MilkDrop 3.exe** and keep the visualizer window open and unminimized. In LifeViz, choose **MilkDrop 3 Live** under **Add Root** or **Add Child**, or **Sources → Add MilkDrop 3 Live**. Apply a draft before using the live controls.
+3. Select the layer to check connection status. **Open MilkDrop 3...** brings the player forward or prompts for the installed **MilkDrop 3.exe**. The download named **MilkDrop3.exe** is the installer.
+4. **Load Preset...** sends one local `.milk`, `.milk2` or `.milk3` file to the running player. Keep the preset's textures and other dependencies available to MilkDrop. Use the player's own controls for audio input, webcam, shader settings, timing and playlists. Check MilkDrop for shader errors.
+
+All live layers follow the same player. Preset changes affect every view, while each layer keeps its own LifeViz transforms, opacity and blend. Closing or minimizing the player clears the feed. The layer reconnects when its renderer returns. Saving a scene preserves the layer and its compositing settings. Opening a scene never launches an executable or changes the player's preset. LifeViz leaves MilkDrop running when you remove a layer or exit.
+
+Live recording captures the composited video. Configure recording audio in LifeViz separately. The feed uses standard 8-bit window capture, so HDR is not preserved. Disable the live layer or its parent group for offline bakes. For independent per-layer playlists, built-in previews, LifeViz audio analysis and offline rendering, use the bundled **MilkDrop** (projectM) source.
+
 ## Preset library and playlists
 
 Select the layer and open **Presets & Playback...**. The library includes the

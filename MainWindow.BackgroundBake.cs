@@ -33,6 +33,7 @@ public partial class MainWindow
     private BakeJob EnqueueBake(TimeSpan duration, int fps)
     {
         if (_bakeQueueClosing) throw new InvalidOperationException("LifeViz is closing.");
+        ValidateMilkDrop3Bake();
         // Freeze output settings and actual aspect ratio as well as authored layers.
         var scene = JsonNode.Parse(SerializeCurrentConfig())!.AsObject();
         scene["RecordingOutputFolder"] = GetRecordingOutputFolder();
@@ -213,6 +214,7 @@ public partial class MainWindow
     {
         var (loaded, _) = LoadConfig();
         if (!loaded || _configLoadBlocked) throw new InvalidDataException("The captured bake scene could not be loaded.");
+        ValidateMilkDrop3Bake();
         _pendingFullscreen = false;
         InitializeVisualizer();
         DetachRenderLoop();

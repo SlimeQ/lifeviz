@@ -1,5 +1,18 @@
 # Build & Install
 
+## Optional MilkDrop 3.40 player
+
+The build and installer have no dependency on MilkDrop 3. For **MilkDrop 3 Live**, install the Windows player separately from [the publisher](https://milkdrop3.com/). Keep its files outside LifeViz packages. See [player setup](MilkDrop-projectM.md#milkdrop-3-live).
+
+```powershell
+dotnet build -c Release
+dotnet bin/Release/net9.0-windows/lifeviz.dll --smoke-test milkdrop3
+dotnet bin/Release/net9.0-windows/lifeviz.dll --smoke-test milkdrop3-live
+dotnet bin/Release/net9.0-windows/lifeviz.dll --smoke-test projectm
+```
+
+The first smoke checks persistence, group disable and bake validation without requiring the player. The live smoke requires an open, unminimized MilkDrop 3.40 window showing an animated preset. It waits up to 20 seconds for changing, nonblack video, checks group compositing and verifies reconnection after re-enabling the group. The projectM smoke covers the bundled engine and preview independently.
+
 ## Validate the Scene Tree
 
 After `dotnet build -c Release`, run `dotnet .\bin\Release\net9.0-windows\lifeviz.dll --smoke-test scene-tree`. The smoke opens an isolated editor and checks nested rows, Enter and Escape, live and draft changes, simulation toggles, name round-trips for every source type, reorder targets in expanded and collapsed groups, edge scrolling during a drag, and hover expansion before a drop between children. Pass an optional PNG path after `scene-tree` to save the Scene Tree and two examples of drag indicators.

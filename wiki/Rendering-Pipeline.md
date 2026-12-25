@@ -102,6 +102,12 @@ Time Displacement captures source frames into a 64-slice GPU ring. Two moving si
 
 Auxiliary textures preserve aspect and are limited to 360 rows and 262,144 pixels. This bounds the temporal ring at 64 MiB per effect and each pair of float fields at 8 MiB, in addition to shared full-resolution image textures. Full-resolution output cost still scales with scene resolution. Reset/reconfigure discards all field/history state; disable/resume follows the common simulation lifecycle. Parameters are saved, while bakes initialize fresh deterministic state and use fixed simulation steps and offline audio. Simulation FPS affects physical trail duration and evolution speed. See [Field Simulations](Field-Simulations.md).
 
+## MilkDrop 3 Live
+
+The external 3.40 player runs its own shaders, buffers and audio analysis. Each enabled live layer looks for the player process and Direct3D window on a worker while disconnected. The session checks ownership and window visibility before taking frames. The window capture worker crops to the client area and samples the 8-bit BGRA image at roughly 30 Hz. LifeViz applies the layer fit mode, then uses its normal source and group compositors. The window size affects capture cost. Multiple live layers capture the same output independently.
+
+Losing the window clears the frame and resumes discovery. Disabling a layer or group releases capture. Scene files store the source kind and layer settings without a process handle or executable path. A preset selected in LifeViz is sent as a Windows file drop. The external player has its own clock, so the queue and worker reject offline bakes with an enabled live source. [Real-time recording and setup](MilkDrop-projectM.md#milkdrop-3-live) are available instead.
+
 ## MilkDrop / projectM source rendering
 
 The preset picker owns a separate 480×270 OpenGL preview at up to 15 fps, with a 200 ms selection debounce to avoid compiling intermediate selections during quick browsing. It uses the same renderer and textures as scene layers, with either synthetic demo PCM or a copy of the selected audio input. Each audition starts fresh native state, keeping its feedback and timeline independent of scene playback. Pause and minimization suspend rendering; closing the dialog stops the timer and disposes its context. Preview work runs at background dispatcher priority, though native preset compilation can still briefly occupy the UI thread.

@@ -825,6 +825,7 @@
                         <Button Content="File" Click="AddRootFile_Click" />
                         <Button Content="Color Plane" Click="AddRootColorPlane_Click" />
                         <Button Content="MilkDrop" Click="AddRootProjectM_Click" />
+                        <Button Content="MilkDrop 3 Live" Click="AddRootMilkDrop3_Click" ToolTip="Capture the separate MilkDrop 3.40 app, including .milk3 presets" />
                         <Button Content="YouTube" Click="AddRootYoutube_Click" />
                         <Button Content="Sequence" Click="AddRootSequence_Click" />
                         <Button Content="Movie Playlist" Click="AddRootMoviePlaylist_Click" />
@@ -842,6 +843,7 @@
                         <Button Content="File" Click="AddChildFile_Click" />
                         <Button Content="Color Plane" Click="AddChildColorPlane_Click" />
                         <Button Content="MilkDrop" Click="AddChildProjectM_Click" />
+                        <Button Content="MilkDrop 3 Live" Click="AddChildMilkDrop3_Click" ToolTip="Capture the separate MilkDrop 3.40 app, including .milk3 presets" />
                         <Button Content="YouTube" Click="AddChildYoutube_Click" />
                         <Button Content="Sequence" Click="AddChildSequence_Click" />
                         <Button Content="Movie Playlist" Click="AddChildMoviePlaylist_Click" />
@@ -1368,6 +1370,18 @@
                                             </StackPanel>
                                         </GroupBox>
 
+                                        <GroupBox Header="MilkDrop 3 Live" Margin="0,0,0,10"
+                                                  Visibility="{Binding IsMilkDrop3, Converter={StaticResource BoolToVisibility}}">
+                                            <StackPanel Margin="8">
+                                                <TextBlock x:Name="MilkDrop3Status" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                                <WrapPanel IsEnabled="{Binding DataContext.LiveMode, RelativeSource={RelativeSource AncestorType=Window}}">
+                                                    <Button Content="Open MilkDrop 3..." Click="OpenMilkDrop3_Click" />
+                                                    <Button Content="Load Preset..." Click="LoadMilkDrop3Preset_Click" />
+                                                </WrapPanel>
+                                                <TextBlock Text="Keep MilkDrop 3.40 open and unminimized. Choose audio in MilkDrop. All live layers share its output. Use Record for live capture."
+                                                           TextWrapping="Wrap" Foreground="#AFAFAF" Margin="0,6,0,0" />
+                                            </StackPanel>
+                                        </GroupBox>
                                         <GroupBox Header="MilkDrop / projectM" Margin="0,0,0,10"
                                                   Visibility="{Binding IsProjectM, Converter={StaticResource BoolToVisibility}}">
                                             <StackPanel Margin="8">

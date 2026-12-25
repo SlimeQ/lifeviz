@@ -1,5 +1,7 @@
 # LifeViz
 
+**MilkDrop 3 Live** brings the separately installed [MilkDrop 3.40](https://milkdrop3.com/) Windows player into the scene. Add it at the root or inside a group, open the player, and use **Load Preset...** for `.milk`, `.milk2` or the new `.milk3` buffer presets. Use real-time recording for this source. See [setup and limitations](wiki/MilkDrop-projectM.md#milkdrop-3-live).
+
 Open **Scene Banks…** from the Scene Editor or the main context menu to create or load a live scene bank. **Load with Scene Controls** replaces the main view with the first scene and opens the popout. Click scene names or use the Xbox D-pad to switch while the microphone stays active. **F2** shows or hides the popout, and **Unload Bank** returns to the prior scene. See [Live scene bank setup](wiki/Configuration-and-Controls.md#live-scene-banks).
 
 **Scene Tree** rows have a checkbox and a rename button for every layer. Press **F2** to rename, **Enter** to save, **Esc** to cancel, or **Space** to toggle the selected row. When dragging, a line shows the insertion point and an outline shows when you’re dropping inside a group. Hover over the middle of a collapsed group for a second to open it and drop between its children. Hold a dragged layer near the top or bottom of the tree to scroll to a group offscreen. See [Edit layers in the tree](wiki/Configuration-and-Controls.md#edit-layers-in-the-tree).
